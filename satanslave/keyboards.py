@@ -40,6 +40,7 @@ def management_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="💤 Inactive Members", callback_data="inactive:open")],
         [InlineKeyboardButton(text="💬 Chatbot", callback_data="chatbot:open")],
         [InlineKeyboardButton(text="📣 Mention", callback_data="mention:open")],
+        [InlineKeyboardButton(text="🔑 Pyrogram String Session", callback_data="stringsession:open")],
         [InlineKeyboardButton(text="⬅️ Back to Start", callback_data="menu:back")],
     ])
 
