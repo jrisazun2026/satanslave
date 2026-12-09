@@ -105,10 +105,10 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
         hider = next(p for p in state["players"] if int(p["id"]) == int(hider_id))
         await bot.send_message(
             chat_id,
-            f"⏰ <b>Time's up! The hider escaped!</b>\n"
-            f"🙈 Hider: {_label(hider)}\n"
-            f"📍 Hiding place: <b>{escape(SPOTS[int(state['spot'])])}</b>\n"
-            "Hider earns 3 points.\n\n" + _scores(state),
+            f"{result}\\n"
+            f"🙈 Hider: {_label(hider)}\\n"
+            + (f"📍 Hiding place: <b>{escape(SPOTS[int(state['spot'])])}</b>\\n" if state.get("spot") is not None else "")
+            + "\\n" + _scores(state),
             reply_markup=_round_end_keyboard(game_id),
         )
     except asyncio.CancelledError:
