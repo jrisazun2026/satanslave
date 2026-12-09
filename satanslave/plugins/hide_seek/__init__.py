@@ -286,7 +286,7 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
             await callback.answer("Only active players can guess.", show_alert=True); return
         if user_id == int(state["hider_id"]):
             await callback.answer("The hider cannot search!", show_alert=True); return
-        if state.get("guessed", {}).get(str(user_id)):
+        if str(user_id) in state.get("guessed", {}):
             await callback.answer("You have already made your guess.", show_alert=True); return
         try:
             spot = int(parts[3])
