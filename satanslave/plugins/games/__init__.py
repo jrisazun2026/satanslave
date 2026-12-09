@@ -153,6 +153,9 @@ async def games_help(message: Message):
         "/handcricket — create a 1v1 Hand Cricket lobby\n"
         "/moviegame — start Malayalam cinema name puzzle\n"
         "/hidenseek — start Player Hide & Seek (3–20 players)\n"
+        "/dailyquiz on|off|status — ദിവസത്തെ ക്വിസ് നിയന്ത്രിക്കുക\n"
+        "/quizrank [daily|weekly|all] — ക്വിസ് പോയിന്റ് പട്ടിക\n"
+        "/myquizscore — സ്വന്തം ക്വിസ് സ്കോർ\n"
         "/gamehelp — show game rules\n"
         "/kallanpoints ROLE POINTS — edit role points in your latest Kallan lobby/game"
     )
@@ -165,6 +168,7 @@ async def game_help(message: Message):
         "🏏 <b>Hand Cricket</b>\nTwo players choose a number from 1–6 secretly for each ball. If the numbers match, the batter is out; otherwise the batter scores that many runs. Each player bats once; the second player chases the target.\n\n"
         "🎬 <b>Malayalam Movie Puzzle</b>\n/moviegame — start a group puzzle. Guess the hidden Malayalam movie title in the group. Hint and reveal-letter buttons are available; correct answers earn points, with a persistent session leaderboard.\n\n"
         "🙈 <b>Player Hide & Seek</b>\n/hidenseek — start a 3–20 player game. One player is privately selected as the hider and chooses a secret location; the others search by guessing locations. First correct seeker earns 5 points; if the hider survives the round, they earn 3 points. Everyone must /start the bot to receive their private role.\n\n"
+        "🧠 <b>ദിവസത്തെ ക്വിസ്</b>\n/dailyquiz on — ഗ്രൂപ്പിൽ ദിവസവും 5 മലയാളം ചോദ്യങ്ങൾ സ്വയം ലഭിക്കാൻ പ്രവർത്തനക്ഷമമാക്കുക. ഫോട്ടോ ചോദ്യങ്ങളും 30 സെക്കൻഡ് കൗണ്ട്ഡൗണും ഉൾപ്പെടും. /dailyquiz off — നിർത്തുക. /quizrank — ആഴ്ചയിലെ പട്ടിക. /myquizscore — സ്വന്തം പോയിന്റുകൾ.\n\n"
         "👮 <b>കള്ളനും പോലീസും</b>\n"
         "4–16 players. Each round assigns one secret role to every player. There is exactly one Kallan and one Police; remaining players receive court roles. "
         "Each player privately reveals their role to themselves. The Police gets ONE guess in the group. "
