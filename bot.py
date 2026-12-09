@@ -103,11 +103,6 @@ BOT_COMMANDS = [
     ("dailyquiz", "Control daily quiz"),
     ("quizrank", "Show daily quiz leaderboard"),
     ("myquizscore", "Show your quiz score"),
-    ("radio", "Start Malayalam radio"),
-    ("stations", "List available radio stations"),
-    ("addstation", "Add a radio station"),
-    ("nowplaying", "Show current radio track"),
-    ("stopradio", "Stop radio playback"),
 ]
 
 async def register_bot_commands(bot: Bot) -> None:
