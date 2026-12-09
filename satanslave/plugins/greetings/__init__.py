@@ -126,12 +126,19 @@ def _render(template: str, member: Any, chat_title: str) -> str:
     first = escape(getattr(user, "first_name", "") or "there")
     last = escape(getattr(user, "last_name", "") or "")
     username_raw = getattr(user, "username", None)
-    username = escape("@" + username_raw) if username_raw else "Not set"
     user_id = getattr(user, "id", 0)
+    full_name = escape(" ".join(x for x in (
+        getattr(user, "first_name", "") or "",
+        getattr(user, "last_name", "") or "",
+    ) if x).strip() or "there")
+    username = escape("@" + username_raw) if username_raw else (
+        f'<a href="tg://user?id={user_id}">{first}</a>' if user_id else first
+    )
     mention = f'<a href="tg://user?id={user_id}">{first}</a>' if user_id else first
     values = {
-        "{first}": first, "{last}": last, "{username}": username,
-        "{mention}": mention, "{chatname}": escape(chat_title or "this group"),
+        "{first}": first, "{last}": last, "{fullname}": full_name,
+        "{username}": username, "{mention}": mention, "{id}": str(user_id),
+        "{chatname}": escape(chat_title or "this group"),
     }
     result = template
     for key, value in values.items():
@@ -143,6 +150,19 @@ def _markup(label: str | None, url: str | None) -> InlineKeyboardMarkup | None:
     if not label or not url:
         return None
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label[:64], url=url)]])
+
+
+def _message_options(template: str):
+    options = {
+        "disable_web_page_preview": "{preview}" not in template and "{preview:top}" not in template,
+        "disable_notification": "{nonotif}" in template,
+        "protect_content": "{protect}" in template,
+    }
+    spoiler = "{mediaspoiler}" in template
+    text = template
+    for token in ("{preview}", "{preview:top}", "{nonotif}", "{protect}", "{mediaspoiler}"):
+        text = text.replace(token, "")
+    return text.strip(), options, spoiler
 
 
 async def _save_greeting(message: Message, pool: asyncpg.Pool, kind: str, editing: bool) -> None:
@@ -265,14 +285,14 @@ async def welcome_new_members(message: Message, db_pool: asyncpg.Pool) -> None:
     if not row or not row["welcome_text"]:
         return
     for member in message.new_chat_members:
-        text = _render(row["welcome_text"], member, message.chat.title or "")
+        text, options, spoiler = _message_options(_render(row["welcome_text"], member, message.chat.title or ""))
         markup = _markup(row["welcome_button_label"], row["welcome_button_url"])
         if row["welcome_photo"]:
-            await message.answer_photo(row["welcome_photo"], caption=text, reply_markup=markup)
+            await message.answer_photo(row["welcome_photo"], caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
         elif row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip():
-            await message.answer_video(row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip(), caption=text, reply_markup=markup)
+            await message.answer_video(row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip(), caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
         else:
-            await message.answer(text, reply_markup=markup)
+            await message.answer(text, reply_markup=markup, **options)
 
 
 @router.message(F.chat.type.in_(GROUP_TYPES), F.left_chat_member)
@@ -281,12 +301,12 @@ async def goodbye_member(message: Message, db_pool: asyncpg.Pool) -> None:
     if not row or not row["goodbye_text"]:
         return
     member = message.left_chat_member
-    text = _render(row["goodbye_text"], member, message.chat.title or "")
+    text, options, spoiler = _message_options(_render(row["goodbye_text"], member, message.chat.title or ""))
     markup = _markup(row["goodbye_button_label"], row["goodbye_button_url"])
     if row["goodbye_photo"]:
-        await message.answer_photo(row["goodbye_photo"], caption=text, reply_markup=markup)
+        await message.answer_photo(row["goodbye_photo"], caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
     else:
-        await message.answer(text, reply_markup=markup)
+        await message.answer(text, reply_markup=markup, **options)
 
 
 @router.message(Command("lock"))
