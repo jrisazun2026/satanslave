@@ -21,7 +21,7 @@ from satanslave.plugins.inactive import InactiveActivityMiddleware, inactive_sca
 from satanslave.plugins.chatbot import ChatbotEngine, ChatbotMiddleware, register_chatbot, setup_chatbot_database
 from satanslave.plugins.mention import register_mention, setup_mention_database
 from satanslave.plugins.logs import StartLogMiddleware, register_logs
-from satanslave.plugins.music import MusicEngineBridge, register_music
+from satanslave.plugins.music import MusicEngineBridge, register_music, setup_music_database
 from satanslave.plugins.string_session import register_string_session
 from satanslave.plugins.movie_puzzle import register_movie_puzzle
 from satanslave.plugins.hide_seek import register_hide_seek
@@ -52,6 +52,7 @@ async def main() -> None:
     await setup_inactive_database(db_pool)
     await setup_mention_database(db_pool)
     await setup_chatbot_database(db_pool)
+    await setup_music_database(db_pool)
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     chatbot_engine = ChatbotEngine(db_pool)
     music_bridge = MusicEngineBridge()
@@ -75,7 +76,7 @@ async def main() -> None:
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
-    dispatcher.include_router(register_music(bot, music_bridge))
+    dispatcher.include_router(register_music(bot, music_bridge, db_pool))
     dispatcher.include_router(register_string_session())
     dispatcher.include_router(register_handlers(settings))
     dispatcher.include_router(register_group_helper(db_pool))
