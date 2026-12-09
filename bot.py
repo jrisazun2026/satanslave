@@ -25,6 +25,7 @@ from satanslave.plugins.music import MusicEngineBridge, register_music
 from satanslave.plugins.string_session import register_string_session
 from satanslave.plugins.movie_puzzle import register_movie_puzzle
 from satanslave.plugins.hide_seek import register_hide_seek
+from satanslave.plugins.daily_quiz import register_daily_quiz, setup_daily_quiz_database, daily_quiz_loop
 
 
 async def main() -> None:
@@ -47,6 +48,7 @@ async def main() -> None:
     await setup_global_ban_database(db_pool)
     await setup_access_database(db_pool)
     await setup_games_database(db_pool)
+    await setup_daily_quiz_database(db_pool)
     await setup_inactive_database(db_pool)
     await setup_mention_database(db_pool)
     await setup_chatbot_database(db_pool)
@@ -69,6 +71,7 @@ async def main() -> None:
     dispatcher.include_router(register_games(db_pool))
     dispatcher.include_router(register_movie_puzzle(db_pool, bot))
     dispatcher.include_router(register_hide_seek(db_pool, bot))
+    dispatcher.include_router(register_daily_quiz(db_pool))
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
@@ -81,13 +84,19 @@ async def main() -> None:
     dispatcher.include_router(register_greetings(db_pool))
     logging.info("%s is starting; polling enabled.", settings.bot_name)
     scan_task = asyncio.create_task(inactive_scan_loop(bot, db_pool))
+    quiz_task = asyncio.create_task(daily_quiz_loop(bot, db_pool))
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dispatcher.start_polling(bot)
     finally:
         scan_task.cancel()
+        quiz_task.cancel()
         try:
             await scan_task
+        except asyncio.CancelledError:
+            pass
+        try:
+            await quiz_task
         except asyncio.CancelledError:
             pass
         await music_bridge.close()
