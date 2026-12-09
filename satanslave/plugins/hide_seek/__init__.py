@@ -20,10 +20,10 @@ _round_tasks: dict[str, asyncio.Task] = {}
 ROUND_SECONDS = 90
 HIDE_SECONDS = 45
 SPOTS = [
-    "🌳 Behind the big tree", "🏠 Inside the old house", "🚗 Behind the car",
-    "🪨 Near the big rock", "🌉 Under the bridge", "🏪 Inside the shop",
-    "🌾 In the field", "🛝 Behind the playground", "🚪 Behind the door",
-    "🛶 Near the boat", "🏖️ Behind the beach hut", "🏰 Inside the castle",
+    "🌳 വലിയ മരത്തിന്റെ പിന്നിൽ", "🏠 പഴയ വീടിനുള്ളിൽ", "🚗 കാറിന്റെ പിന്നിൽ",
+    "🪨 വലിയ പാറയുടെ അടുത്ത്", "🌉 പാലത്തിനടിയിൽ", "🏪 കടയ്ക്കുള്ളിൽ",
+    "🌾 പാടത്ത്", "🛝 കളിസ്ഥലത്തിന്റെ പിന്നിൽ", "🚪 വാതിലിന്റെ പിന്നിൽ",
+    "🛶 വള്ളത്തിന്റെ അടുത്ത്", "🏖️ ബീച്ച് കുടിലിന്റെ പിന്നിൽ", "🏰 കൊട്ടാരത്തിനുള്ളിൽ",
 ]
 
 
@@ -37,9 +37,9 @@ def _label(player: dict) -> str:
 
 def _lobby_text(state: dict) -> str:
     return (
-        "🙈 <b>PLAYER HIDE & SEEK — Lobby</b>\n\n"
-        f"Host: {_label(state['players'][0])}\n"
-        f"Players: <b>{len(state['players'])}/20</b> (minimum 3)\n"
+        "🙈 <b>ഒളിച്ചുകളി — കളിക്കാരുടെ പട്ടിക</b>\n\n"
+        f"കളി തുടങ്ങുന്നയാൾ: {_label(state['players'][0])}\n"
+        f"കളിക്കാർ: <b>{len(state['players'])}/20</b> (കുറഞ്ഞത് 3 പേർ)\n"
         + "\n".join(f"• {_label(p)}" for p in state["players"])
         + "\n\nJoin the game. The host starts when at least 3 players have joined. "
           "Every player must open the bot and send /start so private game messages can be delivered."
@@ -48,9 +48,9 @@ def _lobby_text(state: dict) -> str:
 
 def _lobby_keyboard(game_id: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Join", callback_data=f"hs:join:{game_id}")],
-        [InlineKeyboardButton(text="▶️ Start Game", callback_data=f"hs:start:{game_id}")],
-        [InlineKeyboardButton(text="❌ Cancel", callback_data=f"hs:cancel:{game_id}")],
+        [InlineKeyboardButton(text="➕ ചേരുക", callback_data=f"hs:join:{game_id}")],
+        [InlineKeyboardButton(text="▶️ കളി തുടങ്ങുക", callback_data=f"hs:start:{game_id}")],
+        [InlineKeyboardButton(text="❌ റദ്ദാക്കുക", callback_data=f"hs:cancel:{game_id}")],
     ])
 
 
@@ -71,9 +71,9 @@ def _guess_keyboard(game_id: str) -> InlineKeyboardMarkup:
 def _scores(state: dict) -> str:
     rows = sorted(state.get("scores", {}).items(), key=lambda item: int(item[1]), reverse=True)
     if not rows:
-        return "No points scored yet."
+        return "ഇതുവരെ പോയിന്റുകളൊന്നും ലഭിച്ചിട്ടില്ല."
     names = state.get("names", {})
-    return "🏆 <b>Hide & Seek Scores</b>\n" + "\n".join(
+    return "🏆 <b>ഒളിച്ചുകളി പോയിന്റ് പട്ടിക</b>\n" + "\n".join(
         f"{i}. {escape(names.get(uid, uid))} — <b>{score}</b>"
         for i, (uid, score) in enumerate(rows[:15], 1)
     )
@@ -94,10 +94,10 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
         hider_id = str(state["hider_id"])
         if state.get("phase") == "hiding" or state.get("spot") is None:
             state["phase"] = "missed_hide"
-            result = "⌛ The hider did not choose a hiding place in time. No points awarded."
+            result = "⌛ ഒളിക്കുന്നയാൾ സമയത്തിനുള്ളിൽ സ്ഥലം തിരഞ്ഞെടുത്തില്ല. പോയിന്റ് ലഭിക്കില്ല."
         else:
             state.setdefault("scores", {})[hider_id] = int(state.get("scores", {}).get(hider_id, 0)) + 3
-            result = "⏰ <b>Time's up! The hider escaped!</b>\nHider earns 3 points."
+            result = "⏰ <b>സമയം കഴിഞ്ഞു! ഒളിച്ചയാളെ കണ്ടെത്താനായില്ല!</b>\nഒളിച്ചയാൾക്ക് 3 പോയിന്റ്."
         await pool.execute(
             "UPDATE games_sessions SET state=$2::jsonb,status='solved',updated_at=NOW() WHERE game_id=$1",
             game_id, json.dumps(state, ensure_ascii=False),
@@ -106,8 +106,8 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
         await bot.send_message(
             chat_id,
             f"{result}\n"
-            f"🙈 Hider: {_label(hider)}\n"
-            + (f"📍 Hiding place: <b>{escape(SPOTS[int(state['spot'])])}</b>\n" if state.get("spot") is not None else "")
+            f"🙈 ഒളിച്ചയാൾ: {_label(hider)}\n"
+            + (f"📍 ഒളിച്ച സ്ഥലം: <b>{escape(SPOTS[int(state['spot'])])}</b>\n" if state.get("spot") is not None else "")
             + "\n" + _scores(state),
             reply_markup=_round_end_keyboard(game_id),
         )
@@ -123,9 +123,9 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
 
 def _round_end_keyboard(game_id: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🔁 Next Round", callback_data=f"hs:next:{game_id}")],
-        [InlineKeyboardButton(text="🏆 Scores", callback_data=f"hs:scores:{game_id}"),
-         InlineKeyboardButton(text="🛑 End Game", callback_data=f"hs:end:{game_id}")],
+        [InlineKeyboardButton(text="🔁 അടുത്ത റൗണ്ട്", callback_data=f"hs:next:{game_id}")],
+        [InlineKeyboardButton(text="🏆 പോയിന്റുകൾ", callback_data=f"hs:scores:{game_id}"),
+         InlineKeyboardButton(text="🛑 കളി അവസാനിപ്പിക്കുക", callback_data=f"hs:end:{game_id}")],
     ])
 
 
@@ -166,11 +166,11 @@ async def _start_round(callback: CallbackQuery, pool, row, state: dict, game_id:
             else:
                 await callback.bot.send_message(
                     int(player["id"]),
-                    "🔎 <b>You are a SEEKER!</b>\nReturn to the group and find the hiding place before time runs out.",
+                    "🔎 <b>നിങ്ങളാണ് അന്വേഷകൻ!</b>\nഗ്രൂപ്പിലേക്ക് മടങ്ങി സമയം തീരുന്നതിന് മുമ്പ് ഒളിച്ച സ്ഥലം കണ്ടെത്തുക.",
                 )
     except Exception as exc:
         raise RuntimeError(
-            "Cannot DM every player. Ask all players to open the bot and send /start, then try again."
+            "എല്ലാവർക്കും സ്വകാര്യ സന്ദേശം അയക്കാൻ കഴിഞ്ഞില്ല. എല്ലാവരും ബോട്ടിന് /start അയച്ചെന്ന് ഉറപ്പാക്കി വീണ്ടും ശ്രമിക്കുക."
         ) from exc
     await pool.execute(
         "UPDATE games_sessions SET state=$2::jsonb,status='active',updated_at=NOW() WHERE game_id=$1",
@@ -188,14 +188,14 @@ async def _start_round(callback: CallbackQuery, pool, row, state: dict, game_id:
 @router.message(Command("hidenseek"))
 async def start_hide_seek(message: Message, db_pool: asyncpg.Pool):
     if message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP} or not message.from_user:
-        await message.answer("Start Hide & Seek inside a group.")
+        await message.answer("ഒളിച്ചുകളി തുടങ്ങാൻ ഗ്രൂപ്പിൽ /hidenseek അയക്കുക.")
         return
     active = await db_pool.fetchrow(
         "SELECT game_id FROM games_sessions WHERE chat_id=$1 AND game_type='hidenseek' AND status IN ('lobby','active','solved') LIMIT 1",
         message.chat.id,
     )
     if active:
-        await message.answer("A Hide & Seek game is already running here. Finish or end it first.")
+        await message.answer("ഈ ഗ്രൂപ്പിൽ ഒരു ഒളിച്ചുകളി ഇതിനകം നടക്കുന്നുണ്ട്. ആദ്യം അത് പൂർത്തിയാക്കുകയോ അവസാനിപ്പിക്കുകയോ ചെയ്യുക.")
         return
     game_id = uuid.uuid4().hex[:8]
     state = {
@@ -218,18 +218,18 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
         "SELECT * FROM games_sessions WHERE game_id=$1 AND game_type='hidenseek'", game_id
     )
     if not row:
-        await callback.answer("Game not found.", show_alert=True)
+        await callback.answer("കളി കണ്ടെത്താനായില്ല.", show_alert=True)
         return
     state = _state(row["state"])
     user_id = callback.from_user.id
     if callback.message and int(row["chat_id"]) != callback.message.chat.id and action not in {"hide"}:
-        await callback.answer("This belongs to another group.", show_alert=True)
+        await callback.answer("ഈ കളി മറ്റൊരു ഗ്രൂപ്പിനുള്ളതാണ്.", show_alert=True)
         return
     player = next((p for p in state["players"] if int(p["id"]) == user_id), None)
 
     if action == "join":
         if row["status"] != "lobby" or player or len(state["players"]) >= 20:
-            await callback.answer("You cannot join this lobby.", show_alert=True); return
+            await callback.answer("ഇപ്പോൾ ഈ കളിയിൽ ചേരാൻ കഴിയില്ല.", show_alert=True); return
         state["players"].append({"id": user_id, "name": callback.from_user.full_name})
         state.setdefault("names", {})[str(user_id)] = callback.from_user.full_name
         await db_pool.execute(
@@ -237,35 +237,35 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
             game_id, json.dumps(state, ensure_ascii=False),
         )
         await callback.message.edit_text(_lobby_text(state), reply_markup=_lobby_keyboard(game_id))
-        await callback.answer("Joined!"); return
+        await callback.answer("കളിയിൽ ചേർന്നു!"); return
 
     if action == "cancel":
         if row["status"] != "lobby" or not state["players"] or int(state["players"][0]["id"]) != user_id:
-            await callback.answer("Only the host can cancel this lobby.", show_alert=True); return
+            await callback.answer("കളി തുടങ്ങുന്നയാൾക്ക് മാത്രമേ ഈ പട്ടിക റദ്ദാക്കാൻ കഴിയൂ.", show_alert=True); return
         await db_pool.execute("UPDATE games_sessions SET status='cancelled',updated_at=NOW() WHERE game_id=$1", game_id)
-        await callback.message.edit_text("❌ Hide & Seek lobby cancelled.")
+        await callback.message.edit_text("❌ ഒളിച്ചുകളി റദ്ദാക്കി.")
         await callback.answer(); return
 
     if action == "start":
         if not state["players"] or int(state["players"][0]["id"]) != user_id:
-            await callback.answer("Only the host can start.", show_alert=True); return
+            await callback.answer("കളി തുടങ്ങുന്നയാൾക്ക് മാത്രമേ കളി ആരംഭിക്കാൻ കഴിയൂ.", show_alert=True); return
         if row["status"] != "lobby" or len(state["players"]) < 3:
-            await callback.answer("At least 3 players are required.", show_alert=True); return
+            await callback.answer("കളി തുടങ്ങാൻ കുറഞ്ഞത് 3 കളിക്കാർ വേണം.", show_alert=True); return
         try:
             await _start_round(callback, db_pool, row, state, game_id)
         except RuntimeError as exc:
             await callback.answer(str(exc), show_alert=True); return
-        await callback.answer("Game started!"); return
+        await callback.answer("കളി തുടങ്ങി!"); return
 
     if action == "hide":
         if row["status"] != "active" or state.get("phase") != "hiding" or user_id != int(state.get("hider_id", 0)):
-            await callback.answer("You are not the hider, or the hiding phase has ended.", show_alert=True); return
+            await callback.answer("നിങ്ങൾ ഒളിക്കുന്നയാളല്ല, അല്ലെങ്കിൽ ഒളിക്കാനുള്ള സമയം കഴിഞ്ഞു.", show_alert=True); return
         try:
             spot = int(parts[3])
             if not 0 <= spot < len(SPOTS):
                 raise ValueError
         except (IndexError, ValueError):
-            await callback.answer("Invalid hiding place.", show_alert=True); return
+            await callback.answer("തെറ്റായ ഒളിസ്ഥലം.", show_alert=True); return
         state["spot"] = spot
         state["phase"] = "seeking"
         state["deadline"] = time.time() + ROUND_SECONDS
@@ -280,21 +280,21 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
             reply_markup=_guess_keyboard(game_id),
         )
         _schedule(callback.bot, db_pool, game_id, int(row["chat_id"]), state["deadline"])
-        await callback.answer("You are hidden!"); return
+        await callback.answer("നിങ്ങൾ ഒളിച്ചു!"); return
 
     if action == "guess":
         if row["status"] != "active" or state.get("phase") != "seeking" or not player:
-            await callback.answer("Only active players can guess.", show_alert=True); return
+            await callback.answer("കളിയിൽ ചേർന്നിട്ടുള്ളവർക്കു മാത്രമേ ഉത്തരം തിരഞ്ഞെടുക്കാനാകൂ.", show_alert=True); return
         if user_id == int(state["hider_id"]):
-            await callback.answer("The hider cannot search!", show_alert=True); return
+            await callback.answer("ഒളിക്കുന്നയാൾക്ക് സ്വയം അന്വേഷിക്കാൻ കഴിയില്ല!", show_alert=True); return
         if str(user_id) in state.get("guessed", {}):
-            await callback.answer("You have already made your guess.", show_alert=True); return
+            await callback.answer("നിങ്ങൾ ഇതിനകം ഒരു ഉത്തരം തിരഞ്ഞെടുത്തു.", show_alert=True); return
         try:
             spot = int(parts[3])
             if not 0 <= spot < len(SPOTS):
                 raise ValueError
         except (IndexError, ValueError):
-            await callback.answer("Invalid location.", show_alert=True); return
+            await callback.answer("തെറ്റായ സ്ഥലം.", show_alert=True); return
         state.setdefault("guessed", {})[str(user_id)] = spot
         if spot == int(state["spot"]):
             state.setdefault("scores", {})[str(user_id)] = int(state.get("scores", {}).get(str(user_id), 0)) + 5
@@ -308,27 +308,27 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
             hider = next(p for p in state["players"] if int(p["id"]) == int(state["hider_id"]))
             await callback.message.edit_text(
                 f"🎉 <b>{_label(player)} found the hider!</b>\n"
-                f"🙈 Hider: {_label(hider)}\n📍 Place: <b>{escape(SPOTS[spot])}</b>\n"
+                f"🙈 ഒളിച്ചയാൾ: {_label(hider)}\n📍 Place: <b>{escape(SPOTS[spot])}</b>\n"
                 "Seeker earns 5 points!\n\n" + _scores(state),
                 reply_markup=_round_end_keyboard(game_id),
             )
-            await callback.answer("Correct! You found the hiding place!"); return
+            await callback.answer("ശരിയാണ്! ഒളിച്ച സ്ഥലം കണ്ടെത്തി!"); return
         await db_pool.execute(
             "UPDATE games_sessions SET state=$2::jsonb,updated_at=NOW() WHERE game_id=$1",
             game_id, json.dumps(state, ensure_ascii=False),
         )
-        await callback.answer("Not here! Your guess is locked.", show_alert=True); return
+        await callback.answer("ഇവിടെയല്ല! നിങ്ങളുടെ ഈ റൗണ്ടിലെ ഉത്തരം രേഖപ്പെടുത്തി.", show_alert=True); return
 
     if action == "next":
         if row["status"] != "solved" or not state["players"] or int(state["players"][0]["id"]) != user_id:
-            await callback.answer("Only the host can start the next round.", show_alert=True); return
+            await callback.answer("അടുത്ത റൗണ്ട് തുടങ്ങാൻ കളി തുടങ്ങുന്നയാൾക്ക് മാത്രമേ കഴിയൂ.", show_alert=True); return
         state.pop("hider_id", None); state.pop("spot", None); state.pop("phase", None)
         state.pop("guessed", None)
         try:
             await _start_round(callback, db_pool, row, state, game_id)
         except RuntimeError as exc:
             await callback.answer(str(exc), show_alert=True); return
-        await callback.answer("Next round!"); return
+        await callback.answer("അടുത്ത റൗണ്ട് തുടങ്ങി!"); return
 
     if action == "scores":
         await callback.answer()
@@ -336,15 +336,15 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
 
     if action == "end":
         if not state["players"] or int(state["players"][0]["id"]) != user_id:
-            await callback.answer("Only the host can end this game.", show_alert=True); return
+            await callback.answer("കളി അവസാനിപ്പിക്കാൻ കളി തുടങ്ങുന്നയാൾക്ക് മാത്രമേ കഴിയൂ.", show_alert=True); return
         await db_pool.execute("UPDATE games_sessions SET status='finished',updated_at=NOW() WHERE game_id=$1", game_id)
         task = _round_tasks.pop(game_id, None)
         if task and not task.done():
             task.cancel()
-        await callback.message.edit_text("🛑 <b>Hide & Seek ended.</b>\n\n" + _scores(state))
+        await callback.message.edit_text("🛑 <b>ഒളിച്ചുകളി അവസാനിപ്പിച്ചു.</b>\n\n" + _scores(state))
         await callback.answer(); return
 
-    await callback.answer("Unknown action.", show_alert=True)
+    await callback.answer("അറിയാത്ത പ്രവർത്തനം.", show_alert=True)
 
 
 class _PoolMiddleware(BaseMiddleware):
