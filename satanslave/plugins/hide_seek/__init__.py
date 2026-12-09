@@ -117,7 +117,8 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
         import logging
         logging.exception("Hide & Seek timer failed for game %s", game_id)
     finally:
-        _round_tasks.pop(game_id, None)
+        if _round_tasks.get(game_id) is asyncio.current_task():
+            _round_tasks.pop(game_id, None)
 
 
 def _round_end_keyboard(game_id: str) -> InlineKeyboardMarkup:
