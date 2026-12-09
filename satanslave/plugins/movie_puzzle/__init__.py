@@ -1,10 +1,12 @@
 """Malayalam cinema title guessing game for Telegram groups."""
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import re
 import uuid
+import time
 from html import escape
 
 import asyncpg
@@ -15,6 +17,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
 router = Router(name="movie_puzzle")
+_timeout_tasks: dict[str, asyncio.Task] = {}
+ROUND_SECONDS = 60
 
 MOVIES = [
     ("ദൃശ്യം", "മോഹൻലാൽ അഭിനയിച്ച കുടുംബ ത്രില്ലർ.", "2013"),
@@ -104,6 +108,53 @@ def _score_text(state: dict) -> str:
         for i, (uid, score) in enumerate(rows[:15], 1)
     )
 
+
+async def _timeout_round(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, deadline: float):
+    try:
+        await asyncio.sleep(max(0, deadline - time.time()))
+        row = await pool.fetchrow(
+            "SELECT state,status FROM games_sessions WHERE game_id=$1 AND game_type='moviepuzzle'",
+            game_id,
+        )
+        if not row or row["status"] != "active":
+            return
+        state = json.loads(row["state"]) if isinstance(row["state"], str) else row["state"]
+        if float(state.get("deadline", 0)) > time.time():
+            return
+        await pool.execute(
+            "UPDATE games_sessions SET status='finished',updated_at=NOW() WHERE game_id=$1 AND status='active'",
+            game_id,
+        )
+        await bot.send_message(
+            chat_id,
+            f"⏰ സമയം കഴിഞ്ഞു! ഉത്തരം: <b>{escape(state['movie'][0])}</b>\\n\\n{_score_text(state)}",
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        import logging
+        logging.exception("Movie Puzzle timer failed for game %s", game_id)
+    finally:
+        _timeout_tasks.pop(game_id, None)
+
+
+def _schedule_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, deadline: float):
+    previous = _timeout_tasks.get(game_id)
+    if previous and not previous.done():
+        previous.cancel()
+    _timeout_tasks[game_id] = asyncio.create_task(_timeout_round(bot, pool, game_id, chat_id, deadline))
+
+
+async def _restore_timers(bot, pool: asyncpg.Pool):
+    rows = await pool.fetch(
+        "SELECT game_id,chat_id,state FROM games_sessions WHERE game_type='moviepuzzle' AND status='active'"
+    )
+    for row in rows:
+        state = json.loads(row["state"]) if isinstance(row["state"], str) else row["state"]
+        deadline = float(state.get("deadline", time.time() + ROUND_SECONDS))
+        _schedule_timeout(bot, pool, row["game_id"], int(row["chat_id"]), deadline)
+
+
 async def _active(pool: asyncpg.Pool, chat_id: int):
     row = await pool.fetchrow(
         "SELECT * FROM games_sessions WHERE chat_id=$1 AND game_type='moviepuzzle' AND status='active' ORDER BY created_at DESC LIMIT 1",
@@ -142,13 +193,14 @@ async def start_movie_game(message: Message, db_pool: asyncpg.Pool):
         await message.answer("ഈ ഗ്രൂപ്പിൽ ഒരു Movie Puzzle ഇതിനകം നടക്കുന്നു. അത് തീർക്കുക അല്ലെങ്കിൽ End Game അമർത്തുക.")
         return
     movie = random.choice(MOVIES)
-    state = {"movie": list(movie), "revealed": [], "hint_used": False, "scores": {}, "names": {}}
+    state = {"movie": list(movie), "revealed": [], "hint_used": False, "scores": {}, "names": {}, "deadline": time.time() + ROUND_SECONDS}
     game_id = uuid.uuid4().hex[:8]
     await db_pool.execute(
         "INSERT INTO games_sessions(game_id,chat_id,game_type,state,status) VALUES($1,$2,'moviepuzzle',$3::jsonb,'active')",
         game_id, message.chat.id, json.dumps(state, ensure_ascii=False),
     )
     await message.answer(_puzzle_text(state), reply_markup=_keyboard(game_id, state))
+    _schedule_timeout(message.bot, db_pool, game_id, message.chat.id, state["deadline"])
 
 @router.callback_query(F.data.startswith("mp:"))
 async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
@@ -196,9 +248,10 @@ async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
         await callback.answer("Game ended.")
     elif action == "next":
         movie = random.choice([m for m in MOVIES if m[0] != state["movie"][0]])
-        state.update({"movie": list(movie), "revealed": [], "hint_used": False})
+        state.update({"movie": list(movie), "revealed": [], "hint_used": False, "deadline": time.time() + ROUND_SECONDS})
         await db_pool.execute("UPDATE games_sessions SET state=$2::jsonb,status='active',updated_at=NOW() WHERE game_id=$1", game_id, json.dumps(state, ensure_ascii=False))
         await callback.message.edit_text(_puzzle_text(state), reply_markup=_keyboard(game_id, state))
+        _schedule_timeout(callback.bot, db_pool, game_id, int(row["chat_id"]), state["deadline"])
         await callback.answer("Next puzzle!")
     else:
         await callback.answer("Unknown action.", show_alert=True)
@@ -224,9 +277,10 @@ async def _answer_handler(message: Message, movie_game, db_pool: asyncpg.Pool):
     )
     await db_pool.execute("UPDATE games_sessions SET status='solved',updated_at=NOW() WHERE game_id=$1", row["game_id"])
 
-def register_movie_puzzle(pool: asyncpg.Pool) -> Router:
+def register_movie_puzzle(pool: asyncpg.Pool, bot) -> Router:
     router.message.middleware(_PoolMiddleware(pool))
     router.callback_query.middleware(_PoolMiddleware(pool))
+    asyncio.create_task(_restore_timers(bot, pool))
     # Register a pool-aware filter so ordinary group messages pass through when no puzzle is active.
     router.message.register(_answer_handler, _MovieAnswerFilter(pool))
     return router
