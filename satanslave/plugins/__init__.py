@@ -1,0 +1,1 @@
+"""SatanSlave plugin package."""

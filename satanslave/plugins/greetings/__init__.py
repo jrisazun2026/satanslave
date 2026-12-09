@@ -1,0 +1,322 @@
+"""Welcome, goodbye and command-lock plugin for Telegram groups."""
+from __future__ import annotations
+
+from html import escape
+import os
+from typing import Any
+
+import asyncpg
+from aiogram import F, Router
+from aiogram.enums import ChatMemberStatus, ChatType
+from satanslave.plugins.access import is_builtin_privileged
+from satanslave.cache import AsyncTTLCache
+from aiogram.filters import Command
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.dispatcher.middlewares.base import BaseMiddleware
+
+router = Router(name="greetings")
+GROUP_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
+_settings_cache = AsyncTTLCache()
+
+
+async def _cached_greeting(pool: asyncpg.Pool, chat_id: int):
+    return await _settings_cache.get_or_load(("greeting", chat_id), lambda: pool.fetchrow("SELECT * FROM group_greetings WHERE chat_id=$1", chat_id), ttl=10)
+
+
+async def _cached_command_lock(pool: asyncpg.Pool, chat_id: int):
+    return await _settings_cache.get_or_load(("command_lock", chat_id), lambda: pool.fetchval("SELECT commands_locked FROM group_command_locks WHERE chat_id=$1", chat_id), ttl=3)
+
+
+async def setup_greetings_database(pool: asyncpg.Pool) -> None:
+    await pool.execute("""
+        CREATE TABLE IF NOT EXISTS group_greetings (
+            chat_id BIGINT PRIMARY KEY,
+            welcome_text TEXT,
+            welcome_photo TEXT,
+            welcome_video TEXT,
+            welcome_button_label TEXT,
+            welcome_button_url TEXT,
+            goodbye_text TEXT,
+            goodbye_photo TEXT,
+            goodbye_button_label TEXT,
+            goodbye_button_url TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    await pool.execute("ALTER TABLE group_greetings ADD COLUMN IF NOT EXISTS welcome_video TEXT")
+    await pool.execute("""
+        CREATE TABLE IF NOT EXISTS group_command_locks (
+            chat_id BIGINT PRIMARY KEY,
+            commands_locked BOOLEAN NOT NULL DEFAULT FALSE,
+            updated_by BIGINT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+
+
+class CommandLockMiddleware(BaseMiddleware):
+    """Enforce group command locks before any plugin command handler runs."""
+    def __init__(self, pool: asyncpg.Pool) -> None:
+        self.pool = pool
+
+    async def __call__(self, handler: Any, event: Message, data: dict[str, Any]) -> Any:
+        if event.chat.type in GROUP_TYPES and event.text and event.text.startswith("/") and event.from_user and not is_builtin_privileged(event.from_user.id):
+            locked = await _cached_command_lock(self.pool, event.chat.id)
+            if locked:
+                try:
+                    member = await event.bot.get_chat_member(event.chat.id, event.from_user.id)
+                    if member.status not in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:
+                        try:
+                            await event.delete()
+                        except Exception:
+                            pass
+                        return None
+                except Exception:
+                    try:
+                        await event.delete()
+                    except Exception:
+                        pass
+                    return None
+        return await handler(event, data)
+
+
+class PoolMiddleware(BaseMiddleware):
+    def __init__(self, pool: asyncpg.Pool) -> None:
+        self.pool = pool
+
+    async def __call__(self, handler: Any, event: Message, data: dict[str, Any]) -> Any:
+        data["db_pool"] = self.pool
+        return await handler(event, data)
+
+
+async def _admin(message: Message) -> bool:
+    if not message.from_user or message.chat.type not in GROUP_TYPES:
+        await message.reply("Use this command inside a group.")
+        return False
+    if is_builtin_privileged(message.from_user.id):
+        return True
+    try:
+        member = await message.bot.get_chat_member(message.chat.id, message.from_user.id)
+        if member.status not in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:
+            await message.reply("⛔ Only group admins can change Greetings settings.")
+            return False
+    except Exception:
+        await message.reply("❌ I couldn't verify your admin permissions.")
+        return False
+    return True
+
+
+def _command_args(message: Message) -> str:
+    return (message.text or "").partition(" ")[2].strip()
+
+
+def _parse_payload(raw: str) -> tuple[str, str | None, str | None]:
+    parts = [part.strip() for part in raw.split("|")]
+    if not parts[0]:
+        return "", None, None
+    if len(parts) == 1:
+        return parts[0], None, None
+    if len(parts) != 3 or not parts[1] or not parts[2].startswith(("https://", "http://", "tg://")):
+        return "", None, None
+    return parts[0], parts[1], parts[2]
+
+
+def _render(template: str, member: Any, chat_title: str) -> str:
+    user = member
+    first = escape(getattr(user, "first_name", "") or "there")
+    last = escape(getattr(user, "last_name", "") or "")
+    username_raw = getattr(user, "username", None)
+    username = escape("@" + username_raw) if username_raw else "Not set"
+    user_id = getattr(user, "id", 0)
+    mention = f'<a href="tg://user?id={user_id}">{first}</a>' if user_id else first
+    values = {
+        "{first}": first, "{last}": last, "{username}": username,
+        "{mention}": mention, "{chatname}": escape(chat_title or "this group"),
+    }
+    result = template
+    for key, value in values.items():
+        result = result.replace(key, value)
+    return result
+
+
+def _markup(label: str | None, url: str | None) -> InlineKeyboardMarkup | None:
+    if not label or not url:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label[:64], url=url)]])
+
+
+async def _save_greeting(message: Message, pool: asyncpg.Pool, kind: str, editing: bool) -> None:
+    if not await _admin(message):
+        return
+    raw = _command_args(message)
+    photo = None
+    video = None
+    if message.reply_to_message and message.reply_to_message.photo:
+        photo = message.reply_to_message.photo[-1].file_id
+        if not raw and message.reply_to_message.caption:
+            raw = message.reply_to_message.caption
+    elif kind == "welcome" and message.reply_to_message and message.reply_to_message.video:
+        video = message.reply_to_message.video.file_id
+        if not raw and message.reply_to_message.caption:
+            raw = message.reply_to_message.caption
+    if not raw:
+        action = "edit" if editing else "set"
+        await message.reply(
+            f"Usage: reply to a photo/video with /{action}{kind} Welcome text | Button label | https://example.com\n"
+            f"Or use /{action}{kind} Welcome text without media. Buttons are optional."
+        )
+        return
+    text, label, url = _parse_payload(raw)
+    if not text:
+        await message.reply("❌ Format: Message text | Button label | https://example.com")
+        return
+
+    existing = await _cached_greeting(pool, message.chat.id)
+    text_col, photo_col = f"{kind}_text", f"{kind}_photo"
+    label_col, url_col = f"{kind}_button_label", f"{kind}_button_url"
+    if editing and not existing:
+        await message.reply(f"No {kind} message is configured yet. Use /set{kind} first.")
+        return
+    if editing and existing:
+        if kind == "welcome":
+            await pool.execute(
+                f"""UPDATE group_greetings SET {text_col}=$2, {photo_col}=CASE WHEN $6 IS NOT NULL THEN NULL ELSE COALESCE($3,{photo_col}) END,
+                    {label_col}=$4, {url_col}=$5, welcome_video=COALESCE($6,welcome_video),
+                    updated_at=NOW() WHERE chat_id=$1""",
+                message.chat.id, text, photo, label, url, video,
+            )
+        else:
+            await pool.execute(
+                f"""UPDATE group_greetings SET {text_col}=$2, {photo_col}=COALESCE($3,{photo_col}),
+                    {label_col}=$4, {url_col}=$5, updated_at=NOW() WHERE chat_id=$1""",
+                message.chat.id, text, photo, label, url,
+            )
+    else:
+        if kind == "welcome":
+            await pool.execute(
+                f"""INSERT INTO group_greetings(chat_id,{text_col},{photo_col},welcome_video,{label_col},{url_col})
+                    VALUES($1,$2,$3,$4,$5,$6)
+                    ON CONFLICT(chat_id) DO UPDATE SET {text_col}=EXCLUDED.{text_col},
+                    {photo_col}=CASE WHEN EXCLUDED.welcome_video IS NOT NULL THEN NULL ELSE COALESCE(EXCLUDED.{photo_col},group_greetings.{photo_col}) END,
+                    welcome_video=COALESCE(EXCLUDED.welcome_video,group_greetings.welcome_video),
+                    {label_col}=EXCLUDED.{label_col},{url_col}=EXCLUDED.{url_col},updated_at=NOW()""",
+                message.chat.id, text, photo, video, label, url,
+            )
+        else:
+            await pool.execute(
+                f"""INSERT INTO group_greetings(chat_id,{text_col},{photo_col},{label_col},{url_col})
+                    VALUES($1,$2,$3,$4,$5)
+                    ON CONFLICT(chat_id) DO UPDATE SET {text_col}=EXCLUDED.{text_col},
+                    {photo_col}=COALESCE(EXCLUDED.{photo_col},group_greetings.{photo_col}),
+                    {label_col}=EXCLUDED.{label_col},{url_col}=EXCLUDED.{url_col},updated_at=NOW()""",
+                message.chat.id, text, photo, label, url,
+            )
+    _settings_cache.invalidate(("greeting", message.chat.id))
+    await message.reply(f"✅ {kind.title()} message {'updated' if editing else 'saved'}.")
+
+
+@router.message(Command("setwelcome"))
+async def set_welcome(message: Message, db_pool: asyncpg.Pool) -> None:
+    await _save_greeting(message, db_pool, "welcome", False)
+
+
+@router.message(Command("editwelcome"))
+async def edit_welcome(message: Message, db_pool: asyncpg.Pool) -> None:
+    await _save_greeting(message, db_pool, "welcome", True)
+
+
+@router.message(Command("deletewelcome"))
+async def delete_welcome(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    await db_pool.execute(
+        "UPDATE group_greetings SET welcome_text=NULL,welcome_photo=NULL,welcome_video=NULL,welcome_button_label=NULL,welcome_button_url=NULL,updated_at=NOW() WHERE chat_id=$1",
+        message.chat.id,
+    )
+    _settings_cache.invalidate(("greeting", message.chat.id))
+    await message.reply("🗑️ Welcome message deleted.")
+
+
+@router.message(Command("setgoodbye"))
+async def set_goodbye(message: Message, db_pool: asyncpg.Pool) -> None:
+    await _save_greeting(message, db_pool, "goodbye", False)
+
+
+@router.message(Command("editgoodbye"))
+async def edit_goodbye(message: Message, db_pool: asyncpg.Pool) -> None:
+    await _save_greeting(message, db_pool, "goodbye", True)
+
+
+@router.message(Command("deletegoodbye"))
+async def delete_goodbye(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    await db_pool.execute(
+        "UPDATE group_greetings SET goodbye_text=NULL,goodbye_photo=NULL,goodbye_button_label=NULL,goodbye_button_url=NULL,updated_at=NOW() WHERE chat_id=$1",
+        message.chat.id,
+    )
+    _settings_cache.invalidate(("greeting", message.chat.id))
+    await message.reply("🗑️ Goodbye message deleted.")
+
+
+@router.message(F.chat.type.in_(GROUP_TYPES), F.new_chat_members)
+async def welcome_new_members(message: Message, db_pool: asyncpg.Pool) -> None:
+    row = await _cached_greeting(db_pool, message.chat.id)
+    if not row or not row["welcome_text"]:
+        return
+    for member in message.new_chat_members:
+        text = _render(row["welcome_text"], member, message.chat.title or "")
+        markup = _markup(row["welcome_button_label"], row["welcome_button_url"])
+        if row["welcome_photo"]:
+            await message.answer_photo(row["welcome_photo"], caption=text, reply_markup=markup)
+        elif row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip():
+            await message.answer_video(row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip(), caption=text, reply_markup=markup)
+        else:
+            await message.answer(text, reply_markup=markup)
+
+
+@router.message(F.chat.type.in_(GROUP_TYPES), F.left_chat_member)
+async def goodbye_member(message: Message, db_pool: asyncpg.Pool) -> None:
+    row = await _cached_greeting(db_pool, message.chat.id)
+    if not row or not row["goodbye_text"]:
+        return
+    member = message.left_chat_member
+    text = _render(row["goodbye_text"], member, message.chat.title or "")
+    markup = _markup(row["goodbye_button_label"], row["goodbye_button_url"])
+    if row["goodbye_photo"]:
+        await message.answer_photo(row["goodbye_photo"], caption=text, reply_markup=markup)
+    else:
+        await message.answer(text, reply_markup=markup)
+
+
+@router.message(Command("lock"))
+async def lock_commands(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    if _command_args(message).casefold() != "commands":
+        await message.reply("Usage: /lock commands")
+        return
+    await db_pool.execute(
+        """INSERT INTO group_command_locks(chat_id,commands_locked,updated_by) VALUES($1,TRUE,$2)
+           ON CONFLICT(chat_id) DO UPDATE SET commands_locked=TRUE,updated_by=EXCLUDED.updated_by,updated_at=NOW()""",
+        message.chat.id, message.from_user.id,
+    )
+    _settings_cache.invalidate(("command_lock", message.chat.id))
+    await message.reply("🔒 Bot commands are now locked for regular members. Group admins can still use them.")
+
+
+@router.message(Command("unlock"))
+async def unlock_commands(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    if _command_args(message).casefold() != "commands":
+        await message.reply("Usage: /unlock commands")
+        return
+    await db_pool.execute("UPDATE group_command_locks SET commands_locked=FALSE,updated_by=$2,updated_at=NOW() WHERE chat_id=$1", message.chat.id, message.from_user.id)
+    _settings_cache.invalidate(("command_lock", message.chat.id))
+    await message.reply("🔓 Bot commands are unlocked for group members.")
+
+
+def register_greetings(pool: asyncpg.Pool) -> Router:
+    router.message.middleware(PoolMiddleware(pool))
+    return router
