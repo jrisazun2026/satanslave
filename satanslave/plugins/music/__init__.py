@@ -221,6 +221,8 @@ class MusicController:
         self.bridge = bridge
         self.api_url = os.getenv("SHRUTI_API_URL", "https://api.shrutibots.in").rstrip("/")
         self.api_key = os.getenv("SHRUTI_API_KEY", "")
+        # Optional fixed neon player artwork; set to a publicly reachable image URL.
+        self.player_image_url = os.getenv("MUSIC_PLAYER_IMAGE_URL", "").strip()
         self.download_providers: list[dict[str, str]] = []
         if self.api_key:
             self.download_providers.append({"name": "Shruti", "url": self.api_url, "api_key": self.api_key})
@@ -510,12 +512,15 @@ class MusicController:
 
     async def _publish_player(self, chat_id: int, track: Track) -> None:
         caption, keyboard = self._caption(chat_id, track), self._player_keyboard(chat_id, track)
+        # A configured fixed image keeps the same player artwork across tracks.
+        # Track-specific metadata remains live in the caption and inline controls.
+        player_photo = self.player_image_url or track.thumbnail
         existing = self.player_messages.get(chat_id)
         if existing:
             try:
-                if track.thumbnail:
+                if player_photo:
                     await self.bot.edit_message_media(chat_id=chat_id, message_id=existing.message_id,
-                        media=InputMediaPhoto(media=track.thumbnail, caption=caption, parse_mode="HTML"), reply_markup=keyboard)
+                        media=InputMediaPhoto(media=player_photo, caption=caption, parse_mode="HTML"), reply_markup=keyboard)
                 elif existing.photo:
                     await self.bot.edit_message_caption(chat_id, existing.message_id, caption=caption, parse_mode="HTML", reply_markup=keyboard)
                 else:
@@ -525,8 +530,8 @@ class MusicController:
             except Exception:
                 log.debug("Could not edit existing player message; replacing it.", exc_info=True)
         try:
-            sent = (await self.bot.send_photo(chat_id, photo=track.thumbnail, caption=caption, parse_mode="HTML", reply_markup=keyboard)
-                    if track.thumbnail else await self.bot.send_message(chat_id, caption, parse_mode="HTML", reply_markup=keyboard))
+            sent = (await self.bot.send_photo(chat_id, photo=player_photo, caption=caption, parse_mode="HTML", reply_markup=keyboard)
+                    if player_photo else await self.bot.send_message(chat_id, caption, parse_mode="HTML", reply_markup=keyboard))
             self.player_messages[chat_id] = sent
         except Exception:
             log.exception("Could not publish music player UI in chat %s", chat_id)
