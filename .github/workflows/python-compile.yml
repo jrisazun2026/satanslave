@@ -13,8 +13,6 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git SHA-256 object format
-        run: git config --global init.defaultObjectFormat sha256
       - name: Checkout
         uses: actions/checkout@v4
         with:
