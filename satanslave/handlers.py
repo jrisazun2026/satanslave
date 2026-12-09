@@ -148,8 +148,8 @@ def register_handlers(settings: Settings) -> Router:
             await _safe_edit_text(callback.message,
                 "🎮 <b>Games</b>\n\n"
                 "/games — list games\n/uno — create UNO lobby\n/kallan — create Kallan & Police lobby (4–16 players)\n"
-                "/handcricket — create a 1v1 Hand Cricket lobby\n/moviegame — start Malayalam cinema name puzzle\n/hidenseek — start Player Hide & Seek (3–20 players)\n/gamehelp — show step-by-step rules\n\n"
-                "Join from the group lobby. Kallan & Police roles, Hand Cricket number selections and Hide & Seek roles are sent privately; every player must open the bot and press /start first.",
+                "/handcricket — create a 1v1 Hand Cricket lobby\n/moviegame — start Malayalam cinema name puzzle\n/hidenseek — 3–20 പേർക്ക് ഒളിച്ചുകളി തുടങ്ങാം\n/gamehelp — show step-by-step rules\n\n"
+                "ഗ്രൂപ്പിലെ പട്ടികയിൽ നിന്ന് കളിയിൽ ചേരുക. കള്ളനും പോലീസും, ഹാൻഡ് ക്രിക്കറ്റ്, ഒളിച്ചുകളി എന്നിവയുടെ രഹസ്യ വിവരങ്ങൾ സ്വകാര്യ സന്ദേശമായി ലഭിക്കും. അതിനാൽ എല്ലാവരും ആദ്യം ബോട്ടിന് /start അയക്കണം.",
                 reply_markup=management_keyboard(),
             )
         await callback.answer()
