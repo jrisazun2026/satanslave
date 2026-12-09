@@ -9,6 +9,7 @@ on:
       - "music/**"
       - "requirements.txt"
       - "railway.toml"
+      - ".github/workflows/music-engine-build.yml"
   workflow_dispatch:
 
 permissions:
