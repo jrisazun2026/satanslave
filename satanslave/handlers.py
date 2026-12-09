@@ -51,7 +51,7 @@ def register_handlers(settings: Settings) -> Router:
         text = (
             f"📚 <b>{escape(settings.bot_name)} Help</b>\n\n<b>Core</b>\n/id /info /pin /unpin /report /ping\n\n<b>Group Helper</b>\n"
             "/ban /unban /mute /unmute /tmute /kick\n"
-            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
+            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Pyrogram String Session</b>\n/stringsession — generate session in private chat\n/cancelstringsession — cancel generation\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
         )
         if settings.help_image_url:
             try:
@@ -90,6 +90,23 @@ def register_handlers(settings: Settings) -> Router:
         )
         if callback.message:
             await _safe_edit_text(callback.message, text, reply_markup=back_keyboard())
+        await callback.answer()
+
+    @router.callback_query(F.data == "stringsession:open")
+    async def string_session_menu_handler(callback: CallbackQuery) -> None:
+        if callback.message:
+            await _safe_edit_text(
+                callback.message,
+                "🔑 <b>Pyrogram v2 String Session</b>\n\n"
+                "/stringsession — generate a user-account session in this private chat.\n"
+                "/cancelstringsession — cancel the current login flow.\n\n"
+                "You will be asked for API_ID, API_HASH, phone number, Telegram login code, "
+                "and 2-step password if enabled. The session is sent only to your private chat "
+                "and is not stored in PostgreSQL.\n\n"
+                "⚠️ Use only a bot instance you personally trust: credentials and login codes "
+                "are sent to the bot process. Prefer a dedicated assistant account.",
+                reply_markup=management_keyboard(),
+            )
         await callback.answer()
 
     @router.callback_query(F.data == "management:open")
