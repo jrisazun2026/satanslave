@@ -1,6 +1,6 @@
 # SatanSlave
 
-An advanced Telegram group-management bot. Current modules: bilingual Start Menu, **LOGS**, **ACCESS**, **Group Helper**, **Connection**, **Decorators**, **Greetings**, **Global Ban**, **Core**, **Games**, **Inactive Members**, **MENTION**, and **Chatbot**. No music playback code is included.
+An advanced Telegram group-management bot. Current modules: bilingual Start Menu, **LOGS**, **ACCESS**, **Group Helper**, **Connection**, **Decorators**, **Greetings**, **Global Ban**, **Core**, **Games**, **Inactive Members**, **MENTION**, **Chatbot**, and **Pyrogram String Session**. No music playback code is included.
 
 ## Start Menu
 
@@ -55,6 +55,18 @@ Approval stores the member's previous restriction permissions in PostgreSQL so /
 - /cleanservice all: deletes tracked Telegram service messages (joins/leaves, title/photo changes, pins, video-chat events and supported service updates).
 
 Telegram only allows deletion of messages within its deletion time limit. The bot cannot clean service messages from before it was added or before it received those updates. Tracking begins after this plugin is deployed and the bot receives messages.
+
+
+## Pyrogram v2 String Session plugin
+
+Open Management → **Pyrogram String Session**, or use these commands in the bot's private chat:
+
+- `/stringsession` — start a guided Pyrogram v2 user-account login and generate a session string.
+- `/cancelstringsession` — cancel the current flow and close the temporary client.
+
+The plugin asks for API ID, API hash, phone number, Telegram login code, and the 2-step verification password if enabled. It sends the generated `STRING_SESSION` only to the requesting user's private chat. Add that value to Railway → SatanSlave service → Variables as `STRING_SESSION`, then redeploy.
+
+**Security warning:** credentials and login codes are sent to the bot process. Use this only with a bot instance you personally trust and control, preferably with a dedicated assistant account. The plugin does not write credentials or sessions to PostgreSQL, files, or logs; it uses an in-memory Pyrogram client and attempts best-effort deletion of sensitive incoming messages. Telegram may reject deletion, so this is not a security guarantee. Revoke an exposed session from Telegram → Settings → Devices.
 
 ## Required Railway variables
 
