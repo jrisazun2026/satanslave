@@ -80,13 +80,27 @@ def register_handlers(settings: Settings) -> Router:
     @router.callback_query(F.data == "music:open")
     async def music_menu_handler(callback: CallbackQuery) -> None:
         text = (
-            "🎵 <b>SatanSlave Music</b>\\n\\n"
-            "<b>Audio</b>\\n/play <code>song name</code> — play audio in the group voice chat\\n\\n"
-            "<b>Video</b>\\n/vplay <code>video name</code> — stream video + audio\\n\\n"
-            "<b>Player controls (group admins)</b>\\n"
-            "/pause · /resume · /skip · /end\\n\\n"
-            "The assistant user account must be a member of the group, and a voice chat must be active. "
-            "Music runs in an isolated C++ worker; the existing Radio player remains separate."
+            "🎧 <b>SATANSLAVE MUSIC PLAYER</b>\\n"
+            "━━━━━━━━━━━━━━━━━━━━\\n\\n"
+            "🎵 <b>PLAY AUDIO</b>\\n"
+            " /play <code>song name</code>\\n"
+            " └ YouTube song / link വഴി ഗ്രൂപ്പ് Voice Chat-ൽ പാട്ട് പ്ലേ ചെയ്യാം.\\n\\n"
+            "🎬 <b>PLAY VIDEO</b>\\n"
+            " /vplay <code>video name</code>\\n"
+            " └ വീഡിയോയും ഓഡിയോയും Voice Chat-ൽ സ്ട്രീം ചെയ്യാം.\\n\\n"
+            "🎛️ <b>PLAYER CONTROLS</b>\\n"
+            " /pause — Pause\\n"
+            " /resume — Resume\\n"
+            " /skip — അടുത്ത പാട്ട്\\n"
+            " /end — Player നിർത്തുക\\n\\n"
+            "📜 <b>PLAYER BUTTONS</b>\\n"
+            "Pause / Resume · Skip · Queue\\n"
+            "Volume 1–10 · Bass 0–10\\n\\n"
+            "⚙️ <b>REQUIREMENTS</b>\\n"
+            "• Group-ൽ Voice Chat active ആയിരിക്കണം.\\n"
+            "• Assistant user account ഗ്രൂപ്പിൽ ഉണ്ടായിരിക്കണം.\\n"
+            "• Player controls ഉപയോഗിക്കാൻ group admin permission വേണം.\\n\\n"
+            "<i>Music Engine C++ worker ഉപയോഗിക്കുന്നു. Radio player വേറിട്ട സംവിധാനമായി തുടരും.</i>"
         )
         if callback.message:
             await _safe_edit_text(callback.message, text, reply_markup=back_keyboard())
