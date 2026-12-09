@@ -215,10 +215,22 @@ class Track:
         return f"{self.duration // 60}:{self.duration % 60:02d}"
 
 
+
+async def setup_music_database(db_pool) -> None:
+    await db_pool.execute("""
+        CREATE TABLE IF NOT EXISTS music_plugin_settings (
+            chat_id BIGINT PRIMARY KEY,
+            enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+
+
 class MusicController:
-    def __init__(self, bot, bridge: MusicEngineBridge) -> None:
+    def __init__(self, bot, bridge: MusicEngineBridge, db_pool) -> None:
         self.bot = bot
         self.bridge = bridge
+        self.db_pool = db_pool
         self.api_url = os.getenv("SHRUTI_API_URL", "https://api.shrutibots.in").rstrip("/")
         self.api_key = os.getenv("SHRUTI_API_KEY", "")
         # Optional fixed neon player artwork; set to a publicly reachable image URL.
@@ -252,6 +264,51 @@ class MusicController:
 
     def _lock(self, chat_id: int) -> asyncio.Lock:
         return self.locks.setdefault(chat_id, asyncio.Lock())
+
+    async def is_enabled(self, chat_id: int) -> bool:
+        value = await self.db_pool.fetchval("SELECT enabled FROM music_plugin_settings WHERE chat_id=$1", chat_id)
+        return True if value is None else bool(value)
+
+    def _settings_keyboard(self, chat_id: int, enabled: bool) -> InlineKeyboardMarkup:
+        label = "🔴 Turn OFF Music" if enabled else "🟢 Turn ON Music"
+        return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"sm:plugin_toggle:{chat_id}")]])
+
+    async def show_settings(self, message: Message) -> None:
+        if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
+            await message.answer("ഈ command ഗ്രൂപ്പിൽ ഉപയോഗിക്കുക.")
+            return
+        member = await self.bot.get_chat_member(message.chat.id, message.from_user.id)
+        if member.status not in ("administrator", "creator"):
+            await message.answer("Music ON/OFF ചെയ്യാൻ Group Admin ആയിരിക്കണം.")
+            return
+        enabled = await self.is_enabled(message.chat.id)
+        status = "🟢 ON" if enabled else "🔴 OFF"
+        await message.answer("🎵 <b>Music Plugin Settings</b>\\nStatus: " + status + "\\nOFF ആക്കിയാൽ നിലവിലെ stream നിർത്തുകയും Queue clear ചെയ്യുകയും ചെയ്യും.", reply_markup=self._settings_keyboard(message.chat.id, enabled))
+
+    async def set_enabled(self, chat_id: int, enabled: bool) -> None:
+        await self.db_pool.execute("""
+            INSERT INTO music_plugin_settings(chat_id, enabled, updated_at) VALUES($1, $2, NOW())
+            ON CONFLICT(chat_id) DO UPDATE SET enabled=EXCLUDED.enabled, updated_at=NOW()
+        """, chat_id, enabled)
+        if not enabled:
+            task = self.progress_tasks.pop(chat_id, None)
+            if task and not task.done(): task.cancel()
+            async with self._lock(chat_id):
+                stopped = self.current.pop(chat_id, None)
+                queued = self.queues.pop(chat_id, [])
+            if stopped or queued:
+                await self.bridge.request("leave", chat_id=chat_id)
+            await self._cleanup_track(stopped)
+            for item in queued: await self._cleanup_track(item)
+            self.queue_view.discard(chat_id)
+            player = self.player_messages.get(chat_id)
+            if player:
+                try:
+                    if player.photo:
+                        await self.bot.edit_message_caption(chat_id, player.message_id, caption="🔴 <b>Music Plugin OFF</b>\\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
+                    else:
+                        await self.bot.edit_message_text(chat_id, player.message_id, text="🔴 <b>Music Plugin OFF</b>\\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
+                except Exception: pass
 
     async def _resolve(self, query: str, video: bool) -> Track:
         def extract():
@@ -600,6 +657,14 @@ class MusicController:
                 await callback.answer("Only group admins can control music.",show_alert=True); return
         except Exception:
             await callback.answer("Could not verify admin permissions.",show_alert=True); return
+        if action == "plugin_toggle":
+            enabled = not await self.is_enabled(chat_id)
+            await self.set_enabled(chat_id, enabled)
+            status = "🟢 ON" if enabled else "🔴 OFF"
+            detail = "Music playback enabled." if enabled else "Playback stopped and queue cleared."
+            await callback.message.edit_text("🎵 <b>Music Plugin Settings</b>\\nStatus: " + status + "\\n" + detail, reply_markup=self._settings_keyboard(chat_id, enabled), parse_mode="HTML")
+            await callback.answer("Music enabled." if enabled else "Music disabled; stream stopped and queue cleared.")
+            return
         track=self.current.get(chat_id)
         if action=="queue": await self._show_queue(chat_id); await callback.answer(); return
         if action=="back": self.queue_view.discard(chat_id); await self._update_player(chat_id); await callback.answer(); return
@@ -627,6 +692,9 @@ class MusicController:
     async def enqueue(self, message: Message, query: str, video: bool) -> None:
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
             await message.answer("🎵 Music playback commands work inside a group.")
+            return
+        if not await self.is_enabled(message.chat.id):
+            await message.answer("🔴 ഈ ഗ്രൂപ്പിൽ Music Plugin OFF ആണ്. Admin-ന് /musicsettings ഉപയോഗിച്ച് ON ആക്കാം.")
             return
         if not self.download_providers:
             await message.answer("⚠️ Music is not configured yet. Add <code>SHRUTI_API_KEY</code> or a compatible provider in <code>MUSIC_FALLBACK_APIS</code>.")
@@ -832,13 +900,17 @@ class MusicController:
                 await self._cleanup_track(track)
 
 
-def register_music(bot, bridge: MusicEngineBridge) -> Router:
+def register_music(bot, bridge: MusicEngineBridge, db_pool) -> Router:
     router = Router()
-    controller = MusicController(bot, bridge)
+    controller = MusicController(bot, bridge, db_pool)
 
     @router.callback_query(F.data.startswith("sm:"))
     async def player_callback(callback: CallbackQuery) -> None:
         await controller.handle_player_callback(callback)
+
+    @router.message(Command("musicsettings"))
+    async def music_settings_handler(message: Message) -> None:
+        await controller.show_settings(message)
 
     @router.message(Command("play"))
     async def play_handler(message: Message) -> None:
