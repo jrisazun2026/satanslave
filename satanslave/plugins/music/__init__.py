@@ -452,34 +452,54 @@ class MusicController:
         seconds = max(0, int(seconds))
         return f"{seconds // 60}:{seconds % 60:02d}"
 
+    @staticmethod
+    def _level_meter(value: int, maximum: int = 10, width: int = 10) -> str:
+        value = max(0, min(maximum, int(value)))
+        filled = round(width * value / maximum) if maximum else 0
+        return "▰" * filled + "▱" * (width - filled)
+
     def _caption(self, chat_id: int, track: Track, elapsed: int = 0) -> str:
         if track.duration:
             elapsed = min(max(0, elapsed), track.duration)
-            filled = min(16, int(16 * elapsed / track.duration))
-            timing = f"{self._clock(elapsed)}  " + "━" * filled + "●" + "─" * (16 - filled) + f"  {track.duration_text}"
+            filled = min(18, int(18 * elapsed / track.duration))
+            timing = f"{self._clock(elapsed)}  " + "━" * filled + "●" + "─" * (18 - filled) + f"  {track.duration_text}"
         else:
             timing = f"{self._clock(elapsed)}  LIVE"
-        state = "⏸ PAUSED" if track.paused else "🔴 PLAYING"
+        state = "⏸ PAUSED" if track.paused else "🔴 NOW PLAYING"
         queued = len(self.queues.get(chat_id, []))
-        return (f"🎧 <b>SATANSLAVE MUSIC</b> · {state}\n"
-                f"<b>{html.escape(track.title[:180])}</b>\n"
-                f"🎤 {html.escape(track.artist[:100])}\n"
-                f"🎬 {html.escape(track.album[:100])}\n"
-                f"⏱ {timing}\n"
-                f"🔊 Volume: <b>{track.volume}/10</b> · 🥁 Bass: <b>{track.bass}/10</b>\n"
-                f"📜 Queue: <b>{queued}</b>")
+        artist = html.escape(track.artist[:100])
+        album = html.escape(track.album[:100])
+        title = html.escape(track.title[:180])
+        return (
+            f"🎧 <b>SATANSLAVE PLAYER</b>  ·  {state}\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"🎵 <b>{title}</b>\n"
+            f"👤 {artist}\n"
+            f"💿 {album}\n\n"
+            f"⏱ <code>{timing}</code>\n"
+            f"🔊 Volume  <code>{self._level_meter(track.volume)}</code>  <b>{track.volume}/10</b>\n"
+            f"🎚 Bass     <code>{self._level_meter(track.bass)}</code>  <b>{track.bass}/10</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"📂 Up next: <b>{queued}</b> track(s)"
+        )
 
     def _player_keyboard(self, chat_id: int, track: Track) -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="▶ Resume" if track.paused else "⏸ Pause", callback_data=f"sm:toggle:{chat_id}"),
-             InlineKeyboardButton(text="⏭ Skip", callback_data=f"sm:skip:{chat_id}")],
-            [InlineKeyboardButton(text="🔉 −", callback_data=f"sm:vol-:{chat_id}"),
-             InlineKeyboardButton(text=f"🔊 Vol {track.volume}/10", callback_data=f"sm:noop:{chat_id}"),
-             InlineKeyboardButton(text="🔊 +", callback_data=f"sm:vol+:{chat_id}")],
-            [InlineKeyboardButton(text="🥁 Bass −", callback_data=f"sm:bass-:{chat_id}"),
-             InlineKeyboardButton(text=f"🥁 {track.bass}/10", callback_data=f"sm:noop:{chat_id}"),
-             InlineKeyboardButton(text="🥁 Bass +", callback_data=f"sm:bass+:{chat_id}")],
-            [InlineKeyboardButton(text="📜 Queue", callback_data=f"sm:queue:{chat_id}")],
+            [
+                InlineKeyboardButton(text="▶ Resume" if track.paused else "⏸ Pause", callback_data=f"sm:toggle:{chat_id}"),
+                InlineKeyboardButton(text="⏭ Skip", callback_data=f"sm:skip:{chat_id}"),
+                InlineKeyboardButton(text="📜 Queue", callback_data=f"sm:queue:{chat_id}"),
+            ],
+            [
+                InlineKeyboardButton(text="🔉 VOL −", callback_data=f"sm:vol-:{chat_id}"),
+                InlineKeyboardButton(text=f"🔊 {track.volume}/10", callback_data=f"sm:noop:{chat_id}"),
+                InlineKeyboardButton(text="VOL + 🔊", callback_data=f"sm:vol+:{chat_id}"),
+            ],
+            [
+                InlineKeyboardButton(text="🎚 Bass −", callback_data=f"sm:bass-:{chat_id}"),
+                InlineKeyboardButton(text=f"🎚 {track.bass}/10", callback_data=f"sm:noop:{chat_id}"),
+                InlineKeyboardButton(text="Bass + 🎚", callback_data=f"sm:bass+:{chat_id}"),
+            ],
         ])
 
     def _queue_keyboard(self, chat_id: int) -> InlineKeyboardMarkup:
