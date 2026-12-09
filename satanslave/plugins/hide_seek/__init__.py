@@ -41,8 +41,8 @@ def _lobby_text(state: dict) -> str:
         f"കളി തുടങ്ങുന്നയാൾ: {_label(state['players'][0])}\n"
         f"കളിക്കാർ: <b>{len(state['players'])}/20</b> (കുറഞ്ഞത് 3 പേർ)\n"
         + "\n".join(f"• {_label(p)}" for p in state["players"])
-        + "\n\nJoin the game. The host starts when at least 3 players have joined. "
-          "Every player must open the bot and send /start so private game messages can be delivered."
+        + "\n\nകളിയിൽ ചേരാൻ താഴെയുള്ള ബട്ടൺ അമർത്തുക. കുറഞ്ഞത് 3 പേർ ചേർന്നാൽ കളി തുടങ്ങാം. "
+          "എല്ലാവരും ബോട്ടിന്റെ സ്വകാര്യ ചാറ്റിൽ /start അയച്ചിരിക്കണം; അപ്പോഴാണ് രഹസ്യ വിവരങ്ങൾ ലഭിക്കുക."
     )
 
 
@@ -159,8 +159,8 @@ async def _start_round(callback: CallbackQuery, pool, row, state: dict, game_id:
             if int(player["id"]) == int(hider["id"]):
                 await callback.bot.send_message(
                     int(player["id"]),
-                    "🙈 <b>You are the HIDER!</b>\nChoose one secret hiding place. "
-                    "Seekers will see the locations but not your choice.",
+                    "🙈 <b>നിങ്ങളാണ് ഒളിക്കുന്നയാൾ!</b>\nതാഴെയുള്ള സ്ഥലങ്ങളിൽ ഒന്ന് രഹസ്യമായി തിരഞ്ഞെടുക്കുക. "
+                    "മറ്റുള്ളവർക്ക് സ്ഥലങ്ങളുടെ പട്ടിക കാണാം; നിങ്ങൾ തിരഞ്ഞെടുത്ത സ്ഥലം കാണാൻ കഴിയില്ല.",
                     reply_markup=_spot_keyboard(game_id),
                 )
             else:
@@ -177,10 +177,10 @@ async def _start_round(callback: CallbackQuery, pool, row, state: dict, game_id:
         game_id, json.dumps(state, ensure_ascii=False),
     )
     await callback.message.edit_text(
-        "🙈 <b>Hide & Seek started!</b>\n\n"
-        "One player is secretly hiding. The hider has 45 seconds to choose a place. "
-        "Then seekers get 90 seconds to find it.\n\n"
-        "🔎 Seekers: wait for the location buttons below!",
+        "🙈 <b>ഒളിച്ചുകളി തുടങ്ങി!</b>\n\n"
+        "ഒരു കളിക്കാരനെ രഹസ്യമായി ഒളിക്കുന്നയാളായി തിരഞ്ഞെടുത്തു. സ്ഥലം തിരഞ്ഞെടുക്കാൻ 45 സെക്കൻഡ് ലഭിക്കും. "
+        "തുടർന്ന് അന്വേഷകർക്ക് സ്ഥലം കണ്ടെത്താൻ 90 സെക്കൻഡ് ലഭിക്കും.\n\n"
+        "🔎 അന്വേഷകരേ, ഗ്രൂപ്പിൽ വരുന്ന സ്ഥലങ്ങളുടെ ബട്ടണുകൾ ഉപയോഗിച്ച് ഉത്തരം തിരഞ്ഞെടുക്കുക!",
     )
     _schedule(callback.bot, pool, game_id, int(row["chat_id"]), state["deadline"])
 
@@ -275,8 +275,8 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
         )
         await callback.bot.send_message(
             int(row["chat_id"]),
-            "🔎 <b>Seekers, start searching!</b>\nThe hider has chosen a secret place. "
-            "Choose a location below. First correct guess wins 5 points!",
+            "🔎 <b>അന്വേഷകരേ, തിരച്ചിൽ തുടങ്ങാം!</b>\nഒളിക്കുന്നയാൾ സ്ഥലം തിരഞ്ഞെടുത്തു. "
+            "താഴെയുള്ള സ്ഥലങ്ങളിൽ നിന്ന് ഒന്ന് തിരഞ്ഞെടുക്കുക. ആദ്യം ശരിയായ സ്ഥലം കണ്ടെത്തുന്നയാൾക്ക് 5 പോയിന്റ്!",
             reply_markup=_guess_keyboard(game_id),
         )
         _schedule(callback.bot, db_pool, game_id, int(row["chat_id"]), state["deadline"])
@@ -307,9 +307,9 @@ async def hide_seek_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
                 task.cancel()
             hider = next(p for p in state["players"] if int(p["id"]) == int(state["hider_id"]))
             await callback.message.edit_text(
-                f"🎉 <b>{_label(player)} found the hider!</b>\n"
-                f"🙈 ഒളിച്ചയാൾ: {_label(hider)}\n📍 Place: <b>{escape(SPOTS[spot])}</b>\n"
-                "Seeker earns 5 points!\n\n" + _scores(state),
+                f"🎉 <b>{_label(player)} ഒളിച്ചയാളെ കണ്ടെത്തി!</b>\n"
+                f"🙈 ഒളിച്ചയാൾ: {_label(hider)}\n📍 സ്ഥലം: <b>{escape(SPOTS[spot])}</b>\n"
+                "അന്വേഷകന് 5 പോയിന്റ്!\n\n" + _scores(state),
                 reply_markup=_round_end_keyboard(game_id),
             )
             await callback.answer("ശരിയാണ്! ഒളിച്ച സ്ഥലം കണ്ടെത്തി!"); return
