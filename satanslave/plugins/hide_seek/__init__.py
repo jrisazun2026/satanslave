@@ -92,7 +92,12 @@ async def _round_timeout(bot, pool: asyncpg.Pool, game_id: str, chat_id: int, de
         if float(state.get("deadline", 0)) > time.time():
             return
         hider_id = str(state["hider_id"])
-        state.setdefault("scores", {})[hider_id] = int(state.get("scores", {}).get(hider_id, 0)) + 3
+        if state.get("phase") == "hiding" or state.get("spot") is None:
+            state["phase"] = "missed_hide"
+            result = "⌛ The hider did not choose a hiding place in time. No points awarded."
+        else:
+            state.setdefault("scores", {})[hider_id] = int(state.get("scores", {}).get(hider_id, 0)) + 3
+            result = "⏰ <b>Time's up! The hider escaped!</b>\nHider earns 3 points."
         await pool.execute(
             "UPDATE games_sessions SET state=$2::jsonb,status='solved',updated_at=NOW() WHERE game_id=$1",
             game_id, json.dumps(state, ensure_ascii=False),
@@ -146,7 +151,7 @@ async def _start_round(callback: CallbackQuery, pool, row, state: dict, game_id:
         "spot": None,
         "phase": "hiding",
         "hide_deadline": time.time() + HIDE_SECONDS,
-        "deadline": time.time() + HIDE_SECONDS + ROUND_SECONDS,
+        "deadline": time.time() + HIDE_SECONDS,
     })
     try:
         for player in state["players"]:
