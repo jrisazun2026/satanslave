@@ -91,14 +91,13 @@ def _bar(seconds_left: int) -> str:
         icon = "🟥"
     return icon * filled + "⬜" * (6 - filled)
 
-def _question_caption(question: dict, number: int, left: int, answered: int = 0) -> str:
-    options = "\n".join(f"{'🅰️🅱️🅲️🅳️'[i*3:i*3+3] if False else ['🅰️','🅱️','🅲️','🅳️'][i]} {escape(option)}" for i, option in enumerate(question["options"]))
+def _question_caption(question: dict, number: int, left: int) -> str:
+    options = "\n".join(f"{['🅰️','🅱️','🅲️','🅳️'][i]} {escape(option)}" for i, option in enumerate(question["options"]))
     return (
         f"🧠 <b>ദിവസത്തെ ക്വിസ് · ചോദ്യം {number}/5</b>\n"
         f"🏷️ വിഭാഗം: <b>{escape(question['category'])}</b>\n\n"
         f"{escape(question['question'])}\n\n{options}\n\n"
         f"⏳ <b>{left:02d} സെക്കൻഡ്</b>  {_bar(left)}\n"
-        f"👥 ഉത്തരം നൽകിയവർ: {answered}\n"
         "ശരിയായ ഒരു ഓപ്ഷൻ മാത്രം തിരഞ്ഞെടുക്കുക. ഓരോ അംഗത്തിനും ഒരു അവസരം."
     )
 
@@ -173,10 +172,24 @@ async def daily_quiz_command(message: Message, command: CommandObject, db_pool: 
             "ഫോട്ടോയും പൊതുവിജ്ഞാനവും ഉൾപ്പെടുന്ന ചോദ്യങ്ങൾ മലയാളത്തിൽ മാത്രം."
         )
     elif action == "off":
-        await db_pool.execute(
-            "UPDATE daily_quiz_groups SET enabled=FALSE,updated_at=NOW() WHERE chat_id=$1",
-            message.chat.id,
-        )
+        row = await db_pool.fetchrow("SELECT state FROM daily_quiz_groups WHERE chat_id=$1", message.chat.id)
+        if row:
+            state = _json(row["state"])
+            active = state.get("active")
+            if active and active.get("message_id"):
+                try:
+                    paused = "⏸️ <b>ദിവസത്തെ ക്വിസ് നിർത്തിവച്ചു.</b>\nഈ ചോദ്യത്തിനുള്ള സമയം അവസാനിപ്പിച്ചു."
+                    if active.get("photo"):
+                        await message.bot.edit_message_caption(chat_id=message.chat.id, message_id=int(active["message_id"]), caption=paused, reply_markup=None)
+                    else:
+                        await message.bot.edit_message_text(chat_id=message.chat.id, message_id=int(active["message_id"]), text=paused, reply_markup=None)
+                except Exception:
+                    pass
+            state["active"] = None
+            await db_pool.execute(
+                "UPDATE daily_quiz_groups SET enabled=FALSE,state=$2::jsonb,updated_at=NOW() WHERE chat_id=$1",
+                message.chat.id, json.dumps(state, ensure_ascii=False),
+            )
         await message.reply("⏸️ ഈ ഗ്രൂപ്പിലെ ദിവസത്തെ ക്വിസ് നിർത്തിവച്ചു. പോയിന്റുകൾ സുരക്ഷിതമാണ്.")
     elif action == "status":
         row = await db_pool.fetchrow("SELECT enabled,state FROM daily_quiz_groups WHERE chat_id=$1", message.chat.id)
