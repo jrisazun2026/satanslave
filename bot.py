@@ -6,6 +6,7 @@ import asyncpg
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.types import BotCommand
 
 from satanslave.config import load_settings
 from satanslave.handlers import register_handlers
@@ -26,6 +27,95 @@ from satanslave.plugins.string_session import register_string_session
 from satanslave.plugins.movie_puzzle import register_movie_puzzle
 from satanslave.plugins.hide_seek import register_hide_seek
 from satanslave.plugins.daily_quiz import register_daily_quiz, setup_daily_quiz_database, daily_quiz_loop
+
+
+
+# Telegram's slash-command menu is registered from code on every startup.
+# Keep this list in sync with the commands implemented by the plugin routers.
+BOT_COMMANDS = [
+    ("start", "Open SatanSlave main menu"),
+    ("help", "Show all plugin commands and help"),
+    ("id", "Show chat, user and message IDs"),
+    ("info", "Show user or chat information"),
+    ("ping", "Check bot response and latency"),
+    ("pin", "Pin the replied message"),
+    ("unpin", "Unpin the current message"),
+    ("report", "Report a message to group admins"),
+    ("ban", "Ban a member"),
+    ("unban", "Unban a member"),
+    ("mute", "Mute a member"),
+    ("unmute", "Unmute a member"),
+    ("tmute", "Temporarily mute a member"),
+    ("kick", "Remove a member from the group"),
+    ("promote", "Promote a member to admin"),
+    ("demote", "Remove a member's admin rights"),
+    ("approval", "Manage join approval settings"),
+    ("unapprove", "Remove a member's approval"),
+    ("purge", "Delete messages from a replied message"),
+    ("cleancmd", "Clean bot command messages"),
+    ("cleanservice", "Clean Telegram service messages"),
+    ("access", "Show access roles and permissions"),
+    ("addsudo", "Add a sudo user"),
+    ("delsudo", "Remove a sudo user"),
+    ("adddev", "Add a developer"),
+    ("deldev", "Remove a developer"),
+    ("gban", "Globally ban a user"),
+    ("ungban", "Remove a global ban"),
+    ("gbaninfo", "Show global ban information"),
+    ("setwelcome", "Set the group welcome message"),
+    ("editwelcome", "Edit the welcome message"),
+    ("deletewelcome", "Delete the welcome message"),
+    ("setgoodbye", "Set the group goodbye message"),
+    ("editgoodbye", "Edit the goodbye message"),
+    ("deletegoodbye", "Delete the goodbye message"),
+    ("lock", "Lock a bot command category"),
+    ("unlock", "Unlock a bot command category"),
+    ("connect", "Connect this group to another chat"),
+    ("disconnect", "Disconnect a linked chat"),
+    ("filter", "Show decorator filter help"),
+    ("addfilter", "Add a text auto-reply"),
+    ("addemoji", "Add an emoji auto-reply"),
+    ("addcine", "Add a Malayalam cinema-style reply"),
+    ("addvideo", "Save a video auto-reply"),
+    ("addbutton", "Add a URL button auto-reply"),
+    ("addai", "Add an AI auto-reply"),
+    ("stop", "Remove an existing filter"),
+    ("filters", "List saved filters"),
+    ("mention", "Mention group members or admins"),
+    ("chatbot", "Control group chatbot"),
+    ("inactive", "Control inactive-member warnings"),
+    ("musicsettings", "Turn the Music plugin ON or OFF"),
+    ("play", "Search and play audio in voice chat"),
+    ("vplay", "Search and play video in voice chat"),
+    ("pause", "Pause music playback"),
+    ("resume", "Resume music playback"),
+    ("skip", "Skip to the next track"),
+    ("end", "Stop music playback"),
+    ("stringsession", "Generate a Pyrogram user session"),
+    ("cancelstringsession", "Cancel session generation"),
+    ("games", "List available group games"),
+    ("gamehelp", "Show game rules and hints"),
+    ("uno", "Start an UNO game"),
+    ("kallan", "Start Kallan and Police game"),
+    ("handcricket", "Start a Hand Cricket game"),
+    ("moviegame", "Start Malayalam movie puzzle"),
+    ("hidenseek", "Start Hide and Seek"),
+    ("dailyquiz", "Control daily quiz"),
+    ("quizrank", "Show daily quiz leaderboard"),
+    ("myquizscore", "Show your quiz score"),
+    ("inactive", "Manage inactive-member warnings"),
+    ("radio", "Start Malayalam radio"),
+    ("stations", "List available radio stations"),
+    ("addstation", "Add a radio station"),
+    ("nowplaying", "Show current radio track"),
+    ("stopradio", "Stop radio playback"),
+]
+
+async def register_bot_commands(bot: Bot) -> None:
+    commands = [BotCommand(command=name, description=description) for name, description in BOT_COMMANDS]
+    # Telegram allows up to 100 commands per command scope.
+    await bot.set_my_commands(commands)
+    logging.info("Registered %s Telegram bot commands.", len(commands))
 
 
 async def main() -> None:
@@ -54,6 +144,10 @@ async def main() -> None:
     await setup_chatbot_database(db_pool)
     await setup_music_database(db_pool)
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    try:
+        await register_bot_commands(bot)
+    except Exception:
+        logging.exception("Could not register Telegram bot command menu; continuing startup.")
     chatbot_engine = ChatbotEngine(db_pool)
     music_bridge = MusicEngineBridge()
     try:
