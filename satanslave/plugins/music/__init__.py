@@ -914,6 +914,9 @@ def register_music(bot, bridge: MusicEngineBridge, db_pool) -> Router:
 
     @router.message(Command("play"))
     async def play_handler(message: Message) -> None:
+        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not await controller.is_enabled(message.chat.id):
+            await message.answer("🔴 Music Plugin OFF ആണ്. വീണ്ടും ഉപയോഗിക്കാൻ Group Admin /musicsettings വഴി ON ആക്കണം.")
+            return
         query = message.text.split(maxsplit=1)[1].strip() if message.text and len(message.text.split(maxsplit=1)) > 1 else ""
         if not query:
             await message.answer("Usage: <code>/play song name or YouTube link</code>")
@@ -922,6 +925,9 @@ def register_music(bot, bridge: MusicEngineBridge, db_pool) -> Router:
 
     @router.message(Command("vplay"))
     async def vplay_handler(message: Message) -> None:
+        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and not await controller.is_enabled(message.chat.id):
+            await message.answer("🔴 Music Plugin OFF ആണ്. വീണ്ടും ഉപയോഗിക്കാൻ Group Admin /musicsettings വഴി ON ആക്കണം.")
+            return
         query = message.text.split(maxsplit=1)[1].strip() if message.text and len(message.text.split(maxsplit=1)) > 1 else ""
         if not query:
             await message.answer("Usage: <code>/vplay video name or YouTube link</code>")
