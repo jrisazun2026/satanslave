@@ -150,11 +150,6 @@ async def start_movie_game(message: Message, db_pool: asyncpg.Pool):
     )
     await message.answer(_puzzle_text(state), reply_markup=_keyboard(game_id, state))
 
-@router.message(_MovieAnswerFilter.__new__(_MovieAnswerFilter))
-async def _placeholder(message: Message):
-    # Replaced by register_movie_puzzle with a pool-aware filter.
-    return
-
 @router.callback_query(F.data.startswith("mp:"))
 async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
     parts = (callback.data or "").split(":")
@@ -167,8 +162,11 @@ async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
     if int(row["chat_id"]) != callback.message.chat.id:
         await callback.answer("ഇത് മറ്റൊരു ഗ്രൂപ്പിന്റെ ഗെയിമാണ്.", show_alert=True)
         return
-    if row["status"] != "active":
+    if row["status"] not in {"active", "solved"}:
         await callback.answer("Game is over.", show_alert=True)
+        return
+    if row["status"] == "solved" and action not in {"next", "scores", "end"}:
+        await callback.answer("ഈ റൗണ്ട് കഴിഞ്ഞു. Next Puzzle അമർത്തൂ.", show_alert=True)
         return
     if action == "hint":
         state["hint_used"] = True
@@ -199,7 +197,7 @@ async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
     elif action == "next":
         movie = random.choice([m for m in MOVIES if m[0] != state["movie"][0]])
         state.update({"movie": list(movie), "revealed": [], "hint_used": False})
-        await db_pool.execute("UPDATE games_sessions SET state=$2::jsonb,updated_at=NOW() WHERE game_id=$1", game_id, json.dumps(state, ensure_ascii=False))
+        await db_pool.execute("UPDATE games_sessions SET state=$2::jsonb,status='active',updated_at=NOW() WHERE game_id=$1", game_id, json.dumps(state, ensure_ascii=False))
         await callback.message.edit_text(_puzzle_text(state), reply_markup=_keyboard(game_id, state))
         await callback.answer("Next puzzle!")
     else:
