@@ -4,7 +4,7 @@ The music player is an isolated C++ voice-streaming worker under `music/`. The e
 
 ## Commands
 
-- `/play <song name or YouTube URL>` — audio-only stream.
+- `/musicsettings` — group admins can enable or disable the Music plugin. Turning it off immediately stops the current stream and clears the queue; the setting is stored per group in PostgreSQL and survives restarts.\n- `/play <song name or YouTube URL>` — audio-only stream.
 - `/vplay <video name or YouTube URL>` — video + audio stream.
 - `/pause`, `/resume`, `/skip`, `/end` — group-admin player controls.
 
