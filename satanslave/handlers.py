@@ -51,7 +51,7 @@ def register_handlers(settings: Settings) -> Router:
         text = (
             f"📚 <b>{escape(settings.bot_name)} Help</b>\n\n<b>Core</b>\n/id /info /pin /unpin /report /ping\n\n<b>Group Helper</b>\n"
             "/ban /unban /mute /unmute /tmute /kick\n"
-            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket /moviegame /hidenseek\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Pyrogram String Session</b>\n/stringsession — generate session in private chat\n/cancelstringsession — cancel generation\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
+            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket /moviegame /hidenseek /dailyquiz /quizrank /myquizscore\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Pyrogram String Session</b>\n/stringsession — generate session in private chat\n/cancelstringsession — cancel generation\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
         )
         if settings.help_image_url:
             try:
@@ -148,7 +148,7 @@ def register_handlers(settings: Settings) -> Router:
             await _safe_edit_text(callback.message,
                 "🎮 <b>Games</b>\n\n"
                 "/games — list games\n/uno — create UNO lobby\n/kallan — create Kallan & Police lobby (4–16 players)\n"
-                "/handcricket — create a 1v1 Hand Cricket lobby\n/moviegame — start Malayalam cinema name puzzle\n/hidenseek — 3–20 പേർക്ക് ഒളിച്ചുകളി തുടങ്ങാം\n/gamehelp — show step-by-step rules\n\n"
+                "/handcricket — create a 1v1 Hand Cricket lobby\n/moviegame — start Malayalam cinema name puzzle\n/hidenseek — 3–20 പേർക്ക് ഒളിച്ചുകളി തുടങ്ങാം\n/dailyquiz on|off|status — ദിവസത്തെ ക്വിസ് നിയന്ത്രിക്കുക\n/quizrank — പോയിന്റ് പട്ടിക\n/myquizscore — സ്വന്തം സ്കോർ\n/gamehelp — show step-by-step rules\n\n"
                 "ഗ്രൂപ്പിലെ പട്ടികയിൽ നിന്ന് കളിയിൽ ചേരുക. കള്ളനും പോലീസും, ഹാൻഡ് ക്രിക്കറ്റ്, ഒളിച്ചുകളി എന്നിവയുടെ രഹസ്യ വിവരങ്ങൾ സ്വകാര്യ സന്ദേശമായി ലഭിക്കും. അതിനാൽ എല്ലാവരും ആദ്യം ബോട്ടിന് /start അയക്കണം.",
                 reply_markup=management_keyboard(),
             )
