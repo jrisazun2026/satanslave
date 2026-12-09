@@ -21,7 +21,7 @@ json fail(const std::string& code, const std::string& detail = "") { return {{"o
 
 json map_rpc(const mtp::RpcError& e) {
     const std::string& t = e.text;
-    if (t == "SESSION_REVOKED" || t == "AUTH_KEY_UNREGISTERED" || t == "AUTH_KEY_INVALID")
+    if (t == "SESSION_REVOKED" || t == "AUTH_KEY_UNREGISTERED" || t == "AUTH_KEY_INVALID" || t == "AUTH_KEY_DUPLICATED")
         return fail("ASSISTANT_SESSION_REVOKED", t);
     if (t == "GROUPCALL_INVALID") return fail("NO_ACTIVE_GROUP_CALL", t);
     if (t == "CHANNEL_INVALID" || t == "CHANNEL_PRIVATE" || t == "CHAT_ID_INVALID" || t == "PEER_ID_INVALID" ||
