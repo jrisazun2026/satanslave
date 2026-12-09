@@ -62,7 +62,11 @@ int main() {
                     {"chat_id", request.value("chat_id", 0LL)},
                     {"url", request.value("url", "")},
                     {"video", request.value("video", false)},
-                    {"seek", 0}, {"speed", 1.0}, {"peer", 0}, {"bass", 0}
+                    {"seek", request.value("seek", 0)},
+                    {"speed", request.value("speed", 1.0)},
+                    {"peer", request.value("peer", 0LL)},
+                    {"bass", request.value("bass", 0)},
+                    {"volume", request.value("volume", 10)}
                 });
             } else if (action == "position") {
                 result = manager.call(1, "/position", {{"chat_id", request.value("chat_id", 0LL)}});
