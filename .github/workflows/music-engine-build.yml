@@ -18,8 +18,6 @@ jobs:
   docker-build:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git SHA-256 object format
-        run: git config --global init.defaultObjectFormat sha256
       - name: Checkout main
         uses: actions/checkout@v4
         with:
