@@ -103,7 +103,6 @@ BOT_COMMANDS = [
     ("dailyquiz", "Control daily quiz"),
     ("quizrank", "Show daily quiz leaderboard"),
     ("myquizscore", "Show your quiz score"),
-    ("inactive", "Manage inactive-member warnings"),
     ("radio", "Start Malayalam radio"),
     ("stations", "List available radio stations"),
     ("addstation", "Add a radio station"),
