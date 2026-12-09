@@ -11,7 +11,7 @@ from aiogram.enums import ChatMemberStatus, ChatType
 from satanslave.plugins.access import is_builtin_privileged
 from satanslave.cache import AsyncTTLCache
 from aiogram.filters import Command
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
 router = Router(name="greetings")
@@ -44,6 +44,13 @@ async def setup_greetings_database(pool: asyncpg.Pool) -> None:
         )
     """)
     await pool.execute("ALTER TABLE group_greetings ADD COLUMN IF NOT EXISTS welcome_video TEXT")
+    await pool.execute("""
+        CREATE TABLE IF NOT EXISTS group_rules (
+            chat_id BIGINT PRIMARY KEY,
+            rules_text TEXT NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
     await pool.execute("""
         CREATE TABLE IF NOT EXISTS group_command_locks (
             chat_id BIGINT PRIMARY KEY,
@@ -152,6 +159,27 @@ def _markup(label: str | None, url: str | None) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label[:64], url=url)]])
 
 
+def _greeting_markup(template: str, label: str | None, url: str | None, chat_id: int):
+    has_rules = "{rules}" in template or "{rules:same}" in template
+    clean_text = template.replace("{rules:same}", "").replace("{rules}", "")
+    rows: list[list[InlineKeyboardButton]] = []
+    if label and url:
+        rows.append([InlineKeyboardButton(text=label[:64], url=url)])
+    if has_rules:
+        button = InlineKeyboardButton(text="📜 Read Group Rules", callback_data=f"greetings:rules:{chat_id}")
+        if "{rules:same}" in template and rows:
+            rows[-1].append(button)
+        else:
+            rows.append([button])
+    return clean_text, (InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
+
+
+def _rules_markup(chat_id: int):
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="📜 Read Group Rules", callback_data=f"greetings:rules:{chat_id}")
+    ]])
+
+
 def _message_options(template: str):
     options = {
         "disable_web_page_preview": "{preview}" not in template and "{preview:top}" not in template,
@@ -235,6 +263,61 @@ async def _save_greeting(message: Message, pool: asyncpg.Pool, kind: str, editin
     await message.reply(f"✅ {kind.title()} message {'updated' if editing else 'saved'}.")
 
 
+@router.message(Command("setrules"))
+async def set_rules(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    rules_text = _command_args(message)
+    if not rules_text and message.reply_to_message:
+        rules_text = message.reply_to_message.text or message.reply_to_message.caption or ""
+    if not rules_text.strip():
+        await message.reply("Usage: /setrules Your group rules here (or reply to a rules message).")
+        return
+    await db_pool.execute(
+        """INSERT INTO group_rules(chat_id,rules_text) VALUES($1,$2)
+           ON CONFLICT(chat_id) DO UPDATE SET rules_text=EXCLUDED.rules_text,updated_at=NOW()""",
+        message.chat.id, rules_text.strip(),
+    )
+    _settings_cache.invalidate(("rules", message.chat.id))
+    await message.reply("✅ Group rules saved. Members can use /rules to open them.")
+
+
+@router.message(Command("deleterules"))
+async def delete_rules(message: Message, db_pool: asyncpg.Pool) -> None:
+    if not await _admin(message):
+        return
+    await db_pool.execute("DELETE FROM group_rules WHERE chat_id=$1", message.chat.id)
+    _settings_cache.invalidate(("rules", message.chat.id))
+    await message.reply("🗑️ Group rules deleted.")
+
+
+@router.message(Command("rules"))
+async def show_rules_button(message: Message, db_pool: asyncpg.Pool) -> None:
+    exists = await db_pool.fetchval("SELECT EXISTS(SELECT 1 FROM group_rules WHERE chat_id=$1)", message.chat.id)
+    if not exists:
+        await message.reply("ℹ️ Group rules are not set yet. An admin can use /setrules.")
+        return
+    await message.answer("📜 Group Rules\nTap the button below to read them.", reply_markup=_rules_markup(message.chat.id))
+
+
+@router.callback_query(F.data.startswith("greetings:rules:"))
+async def reveal_rules(callback: CallbackQuery, db_pool: asyncpg.Pool) -> None:
+    try:
+        chat_id = int((callback.data or "").rsplit(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Invalid rules button.", show_alert=True)
+        return
+    if not callback.message or callback.message.chat.id != chat_id:
+        await callback.answer("This rules button is not for this chat.", show_alert=True)
+        return
+    rules_text = await db_pool.fetchval("SELECT rules_text FROM group_rules WHERE chat_id=$1", chat_id)
+    if not rules_text:
+        await callback.answer("Group rules have not been set.", show_alert=True)
+        return
+    await callback.answer()
+    await callback.bot.send_message(chat_id, f"📜 <b>Group Rules</b>\n\n{escape(rules_text)}")
+
+
 @router.message(Command("setwelcome"))
 async def set_welcome(message: Message, db_pool: asyncpg.Pool) -> None:
     await _save_greeting(message, db_pool, "welcome", False)
@@ -285,8 +368,9 @@ async def welcome_new_members(message: Message, db_pool: asyncpg.Pool) -> None:
     if not row or not row["welcome_text"]:
         return
     for member in message.new_chat_members:
-        text, options, spoiler = _message_options(_render(row["welcome_text"], member, message.chat.title or ""))
-        markup = _markup(row["welcome_button_label"], row["welcome_button_url"])
+        rendered = _render(row["welcome_text"], member, message.chat.title or "")
+        rendered, markup = _greeting_markup(rendered, row["welcome_button_label"], row["welcome_button_url"], message.chat.id)
+        text, options, spoiler = _message_options(rendered)
         if row["welcome_photo"]:
             await message.answer_photo(row["welcome_photo"], caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
         elif row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip():
@@ -301,8 +385,9 @@ async def goodbye_member(message: Message, db_pool: asyncpg.Pool) -> None:
     if not row or not row["goodbye_text"]:
         return
     member = message.left_chat_member
-    text, options, spoiler = _message_options(_render(row["goodbye_text"], member, message.chat.title or ""))
-    markup = _markup(row["goodbye_button_label"], row["goodbye_button_url"])
+    rendered = _render(row["goodbye_text"], member, message.chat.title or "")
+    rendered, markup = _greeting_markup(rendered, row["goodbye_button_label"], row["goodbye_button_url"], message.chat.id)
+    text, options, spoiler = _message_options(rendered)
     if row["goodbye_photo"]:
         await message.answer_photo(row["goodbye_photo"], caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
     else:
