@@ -95,6 +95,7 @@ def _puzzle_text(state: dict, intro: str = "") -> str:
         f"🎬 <b>മലയാളം സിനിമ കണ്ടെത്തൂ!</b>\n\n{prefix}"
         f"<code>{escape(shown)}</code>\n\n"
         f"📅 റിലീസ് വർഷം: {year}\n"
+        "⏳ സമയം: 60 seconds\n"
         f"💡 Hint: {escape(hint) if state.get('hint_used') else 'Hint ബട്ടൺ അമർത്താം.'}\n\n"
         "സിനിമയുടെ പേര് ഗ്രൂപ്പിൽ അയക്കൂ! ശരിയുത്തരത്തിന് 10 പോയിന്റ്."
     )
