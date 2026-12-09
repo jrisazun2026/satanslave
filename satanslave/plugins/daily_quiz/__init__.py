@@ -193,8 +193,10 @@ async def my_quiz_score(message: Message, db_pool: asyncpg.Pool):
         await message.reply("ഈ കമാൻഡ് ഗ്രൂപ്പിൽ ഉപയോഗിക്കുക.")
         return
     row = await db_pool.fetchrow(
-        "SELECT total_points,daily_points,weekly_points FROM daily_quiz_scores WHERE chat_id=$1 AND user_id=$2",
-        message.chat.id, message.from_user.id,
+        """SELECT total_points,CASE WHEN score_day=$3 THEN daily_points ELSE 0 END AS daily_points,
+        CASE WHEN score_week=$4 THEN weekly_points ELSE 0 END AS weekly_points
+        FROM daily_quiz_scores WHERE chat_id=$1 AND user_id=$2""",
+        message.chat.id, message.from_user.id, _now().date(), _now().date()-timedelta(days=_now().weekday()),
     )
     if not row:
         await message.reply("ഇതുവരെ പോയിന്റുകളൊന്നും ലഭിച്ചിട്ടില്ല. അടുത്ത ചോദ്യത്തിന് കാത്തിരിക്കൂ!")
@@ -215,12 +217,15 @@ async def quiz_rank(message: Message, command: CommandObject, db_pool: asyncpg.P
     if mode not in {"daily", "weekly", "all"}:
         mode = "weekly"
     column = {"daily":"daily_points","weekly":"weekly_points","all":"total_points"}[mode]
-    period_filter = " AND score_day=CURRENT_DATE" if mode == "daily" else (
-        " AND score_week=date_trunc('week',CURRENT_DATE)::date" if mode == "weekly" else ""
+    today = _now().date()
+    week_start = today - timedelta(days=today.weekday())
+    period_filter = " AND score_day=$2" if mode == "daily" else (
+        " AND score_week=$2" if mode == "weekly" else ""
     )
+    args = (message.chat.id, today if mode == "daily" else week_start) if mode in {"daily","weekly"} else (message.chat.id,)
     rows = await db_pool.fetch(
         f"SELECT user_name,{column} AS points FROM daily_quiz_scores WHERE chat_id=$1 AND {column}>0{period_filter} ORDER BY {column} DESC,user_name ASC LIMIT 10",
-        message.chat.id,
+        *args,
     )
     title = {"daily":"ഇന്നത്തെ","weekly":"ഈ ആഴ്ചയിലെ","all":"ആകെ"}[mode]
     if not rows:
@@ -389,7 +394,7 @@ async def daily_quiz_loop(bot, pool: asyncpg.Pool):
                     state["question_index"] = 0
                     await pool.execute("UPDATE daily_quiz_groups SET state=$2::jsonb,updated_at=NOW() WHERE chat_id=$1",chat_id,json.dumps(state))
                 slot_date = date.fromisoformat(schedule["date"])
-                if slot_date < now.date() and int(schedule.get("index",0)) >= 5:
+                if slot_date < now.date() or (slot_date == now.date() and now.hour >= 22 and int(schedule.get("index",0)) < 5):
                     state["schedule"] = _make_schedule(now)
                     state["questions"] = _new_questions()
                     state["question_index"] = 0
