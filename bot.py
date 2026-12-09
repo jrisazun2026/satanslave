@@ -24,6 +24,7 @@ from satanslave.plugins.logs import StartLogMiddleware, register_logs
 from satanslave.plugins.music import MusicEngineBridge, register_music
 from satanslave.plugins.string_session import register_string_session
 from satanslave.plugins.movie_puzzle import register_movie_puzzle
+from satanslave.plugins.hide_seek import register_hide_seek
 
 
 async def main() -> None:
@@ -67,6 +68,7 @@ async def main() -> None:
     dispatcher.include_router(register_core(settings))
     dispatcher.include_router(register_games(db_pool))
     dispatcher.include_router(register_movie_puzzle(db_pool, bot))
+    dispatcher.include_router(register_hide_seek(db_pool, bot))
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
