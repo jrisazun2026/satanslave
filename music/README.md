@@ -24,7 +24,7 @@ Set these in Railway → SatanSlave service → Variables:
 | `SHRUTI_API_KEY` | Yes for the primary provider | Your Shruti API key. Get/manage it through the Shruti API bot/dashboard. |
 | `MUSIC_FALLBACK_APIS` | Optional | JSON array of additional Shruti-compatible download API providers. Each entry must contain `name`, `url`, and `api_key`; the provider must implement `GET {url}/download?url=VIDEO_ID&type=audio\|video&api_key=KEY` and return the media bytes directly. Example: `[{"name":"Provider2","url":"https://api.example.com","api_key":"your_key"}]`. Store real keys only in Railway Variables. |
 | `YOUTUBE_COOKIES` | Optional | Complete Netscape-format YouTube cookies.txt content. Store it only in Railway Variables; it is written to a private temporary file at startup and passed to yt-dlp for YouTube search/metadata extraction. |
-| `MUSIC_ENGINE_BIN` | No | Defaults to `music/build/music-engine`; Docker build creates this binary. |
+| `MUSIC_PLAYER_IMAGE_URL` | Optional | Public HTTPS URL of the fixed player artwork image. When set, the same image is used for every track; title, artist, progress and controls remain dynamic. |\n| `MUSIC_ENGINE_BIN` | No | Defaults to `music/build/music-engine`; Docker build creates this binary. |
 | `MUSIC_DOWNLOAD_DIR` | No | Temporary media download directory; defaults to `/tmp/satanslave-music`. |
 | `MUSIC_MAX_DOWNLOAD_MB` | No | Maximum accepted media download size in MB; defaults to `512`. |
 
