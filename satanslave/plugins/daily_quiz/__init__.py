@@ -160,7 +160,7 @@ async def daily_quiz_command(message: Message, command: CommandObject, db_pool: 
         return
     action = (command.args or "status").strip().lower()
     if action == "on":
-        state = _make_schedule(_now())
+        state = {"schedule": _make_schedule(_now()), "questions": _new_questions(), "question_index": 0, "active": None}
         await db_pool.execute(
             """INSERT INTO daily_quiz_groups(chat_id,enabled,state) VALUES($1,TRUE,$2::jsonb)
             ON CONFLICT(chat_id) DO UPDATE SET enabled=TRUE,state=EXCLUDED.state,updated_at=NOW()""",
@@ -215,8 +215,11 @@ async def quiz_rank(message: Message, command: CommandObject, db_pool: asyncpg.P
     if mode not in {"daily", "weekly", "all"}:
         mode = "weekly"
     column = {"daily":"daily_points","weekly":"weekly_points","all":"total_points"}[mode]
+    period_filter = " AND score_day=CURRENT_DATE" if mode == "daily" else (
+        " AND score_week=date_trunc('week',CURRENT_DATE)::date" if mode == "weekly" else ""
+    )
     rows = await db_pool.fetch(
-        f"SELECT user_name,{column} AS points FROM daily_quiz_scores WHERE chat_id=$1 AND {column}>0 ORDER BY {column} DESC,user_name ASC LIMIT 10",
+        f"SELECT user_name,{column} AS points FROM daily_quiz_scores WHERE chat_id=$1 AND {column}>0{period_filter} ORDER BY {column} DESC,user_name ASC LIMIT 10",
         message.chat.id,
     )
     title = {"daily":"ഇന്നത്തെ","weekly":"ഈ ആഴ്ചയിലെ","all":"ആകെ"}[mode]
@@ -366,29 +369,28 @@ async def daily_quiz_loop(bot, pool: asyncpg.Pool):
                     if now >= deadline:
                         await _finish_question(bot,pool,chat_id,state)
                         continue
-                    if active.get("message_id") and int((now - datetime.fromisoformat(active["started_at"])).total_seconds()) % TICK_SECONDS < 5:
+                    if active.get("message_id"):
                         left = max(0,int((deadline-now).total_seconds()))
-                        if left and left % TICK_SECONDS == 0:
-                            question = active["question"]
-                            text = _question_caption(question,int(active["number"]),left)
-                            try:
-                                if active.get("photo"):
-                                    await bot.edit_message_caption(chat_id=chat_id,message_id=int(active["message_id"]),caption=text)
-                                else:
-                                    await bot.edit_message_text(chat_id=chat_id,message_id=int(active["message_id"]),text=text)
-                            except Exception:
-                                pass
+                        question = active["question"]
+                        text = _question_caption(question,int(active["number"]),left)
+                        try:
+                            if active.get("photo"):
+                                await bot.edit_message_caption(chat_id=chat_id,message_id=int(active["message_id"]),caption=text)
+                            else:
+                                await bot.edit_message_text(chat_id=chat_id,message_id=int(active["message_id"]),text=text)
+                        except Exception:
+                            pass
                     continue
                 schedule = state.get("schedule")
                 if not schedule:
                     schedule = _make_schedule(now)
-                    state.update(schedule)
+                    state["schedule"] = schedule
                     state["questions"] = _new_questions()
                     state["question_index"] = 0
                     await pool.execute("UPDATE daily_quiz_groups SET state=$2::jsonb,updated_at=NOW() WHERE chat_id=$1",chat_id,json.dumps(state))
                 slot_date = date.fromisoformat(schedule["date"])
                 if slot_date < now.date() and int(schedule.get("index",0)) >= 5:
-                    state.update(_make_schedule(now))
+                    state["schedule"] = _make_schedule(now)
                     state["questions"] = _new_questions()
                     state["question_index"] = 0
                     schedule = state["schedule"]
@@ -397,7 +399,7 @@ async def daily_quiz_loop(bot, pool: asyncpg.Pool):
                 slot_index = int(schedule.get("index",0))
                 if slot_index >= len(slots):
                     if slot_date < now.date():
-                        state.update(_make_schedule(now))
+                        state["schedule"] = _make_schedule(now)
                         state["questions"] = _new_questions()
                         state["question_index"] = 0
                         await pool.execute("UPDATE daily_quiz_groups SET state=$2::jsonb,updated_at=NOW() WHERE chat_id=$1",chat_id,json.dumps(state))
