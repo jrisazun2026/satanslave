@@ -240,6 +240,7 @@ class MusicController:
             log.error("MUSIC_FALLBACK_APIS is invalid; only the primary provider will be used.")
         self.queues: dict[int, list[Track]] = {}
         self.current: dict[int, Track] = {}
+        self.start_errors: dict[int, dict[str, str]] = {}
         self.locks: dict[int, asyncio.Lock] = {}
         self.advancing: set[int] = set()
         self.player_messages: dict[int, Message] = {}
@@ -636,7 +637,21 @@ class MusicController:
                     if self.current.get(chat_id) is track:
                         self.current.pop(chat_id, None)
                 await self._cleanup_track(track)
-                await status.edit_text("❌ Could not prepare/start the voice stream. Check the Shruti API response, assistant membership, and active voice chat.")
+                failure = self.start_errors.pop(chat_id, {})
+                if failure.get("error") == "ASSISTANT_SESSION_REVOKED":
+                    await status.edit_text(
+                        "🔐 Telegram rejected the music assistant session (SESSION_REVOKED). "
+                        "Create a fresh Pyrogram STRING_SESSION for a normal user account, "
+                        "replace Railway's STRING_SESSION variable, and redeploy SatanSlave. "
+                        "Do not paste the session string into this chat."
+                    )
+                else:
+                    detail = " · ".join(x for x in (failure.get("error", ""), failure.get("detail", "")) if x)
+                    suffix = f"\nEngine: {html.escape(detail[:240])}" if detail else ""
+                    await status.edit_text(
+                        "❌ Could not start the voice stream. Check the assistant account, "
+                        "group membership, active voice chat, and media engine." + suffix
+                    )
         else:
             if position == 1:
                 self._prefetch_next(chat_id)
@@ -653,8 +668,14 @@ class MusicController:
                 track.media_path = await self._download_track(track)
             result = await self.bridge.request("play", chat_id=chat_id, url=track.media_path, video=track.video, bass=track.bass*10, volume=track.volume)
             if not result.get("ok"):
-                log.error("Music engine rejected prepared media for chat %s: %s", chat_id, result)
+                payload = result.get("result") if isinstance(result.get("result"), dict) else result
+                self.start_errors[chat_id] = {
+                    "error": str(payload.get("error") or result.get("error") or "PLAY_FAILED"),
+                    "detail": str(payload.get("detail") or result.get("detail") or ""),
+                }
+                log.error("Music engine rejected prepared media for chat %s: %s", chat_id, payload)
                 return False
+            self.start_errors.pop(chat_id, None)
             return True
         except Exception:
             log.exception("Could not prepare/start media for chat %s", chat_id)
@@ -687,8 +708,22 @@ class MusicController:
                         except Exception: pass
                     return
                 if not await self._start_track(chat_id, next_track):
-                    log.warning("Skipping a track that failed preparation/playback in chat %s", chat_id)
+                    failure = self.start_errors.pop(chat_id, {})
                     await self._cleanup_track(next_track)
+                    if failure.get("error") == "ASSISTANT_SESSION_REVOKED":
+                        async with self._lock(chat_id):
+                            remaining = self.queues.pop(chat_id, [])
+                            self.current.pop(chat_id, None)
+                        for queued_track in remaining:
+                            await self._cleanup_track(queued_track)
+                        await self.bot.send_message(
+                            chat_id,
+                            "🔐 Music stopped: Telegram revoked the assistant session. "
+                            "The owner must replace Railway's STRING_SESSION with a fresh "
+                            "Pyrogram user-account session and redeploy."
+                        )
+                        return
+                    log.warning("Skipping a track that failed preparation/playback in chat %s: %s", chat_id, failure)
                     continue
                 self._prefetch_next(chat_id)
                 await self._publish_player(chat_id, next_track)
