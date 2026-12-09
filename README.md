@@ -57,7 +57,7 @@ Approval stores the member's previous restriction permissions in PostgreSQL so /
 Telegram only allows deletion of messages within its deletion time limit. The bot cannot clean service messages from before it was added or before it received those updates. Tracking begins after this plugin is deployed and the bot receives messages.
 
 
-## Malayalam Movie Puzzle plugin
+## Daily Quiz plugin (മലയാളം)\n\n- ഗ്രൂപ്പ് അഡ്മിൻ /dailyquiz on അയച്ചാൽ ദിവസവും 5 ചോദ്യങ്ങൾ സ്വയം വരും; /dailyquiz off വഴി നിർത്താം.\n- ഓരോ ദിവസവും സമയങ്ങൾ ക്രമരഹിതമായി മാറും; അംഗങ്ങൾ സജീവമല്ലെങ്കിലും ചോദ്യങ്ങൾ നിശ്ചയിച്ച സമയത്ത് വരും.\n- 3 എഴുത്ത് ചോദ്യങ്ങളും 2 ഫോട്ടോ ചോദ്യങ്ങളും; കേരളം, മലയാള സിനിമ, പൊതുവിജ്ഞാനം, ചരിത്രം, കായികം, ശാസ്ത്രം, സാങ്കേതികവിദ്യ തുടങ്ങിയ വിഭാഗങ്ങൾ.\n- ചോദ്യങ്ങൾ, നാല് ഓപ്ഷനുകൾ, ശരിയുത്തരം, വിശദീകരണം എന്നിവ മലയാളത്തിൽ മാത്രം.\n- ഓരോ ചോദ്യത്തിനും 30 സെക്കൻഡ്; 5 സെക്കൻഡ് ഇടവേളയിൽ ടൈമർ പുതുക്കുന്നു. ശരിയുത്തരത്തിന് 10 പോയിന്റ്.\n- /quizrank daily, /quizrank weekly, /quizrank all, /myquizscore എന്നിവ ഉപയോഗിച്ച് പോയിന്റുകൾ കാണാം.\n- ഷെഡ്യൂളും നിലവിലെ ചോദ്യവും ഉത്തരങ്ങളും സ്കോറുകളും PostgreSQL-ൽ സൂക്ഷിക്കുന്നു; restart/redeploy കഴിഞ്ഞും തുടരും. പുതിയ Railway variable അല്ലെങ്കിൽ database migration ആവശ്യമില്ല.\n\n## Malayalam Movie Puzzle plugin
 
 - `/moviegame` — start a Malayalam cinema title guessing game in a group.
 - Guess the hidden title by sending the movie name in the group.
