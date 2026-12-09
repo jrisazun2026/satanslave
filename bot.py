@@ -66,7 +66,7 @@ async def main() -> None:
     dispatcher.include_router(register_global_ban(db_pool))
     dispatcher.include_router(register_core(settings))
     dispatcher.include_router(register_games(db_pool))
-    dispatcher.include_router(register_movie_puzzle(db_pool))
+    dispatcher.include_router(register_movie_puzzle(db_pool, bot))
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
