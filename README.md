@@ -66,6 +66,16 @@ Telegram only allows deletion of messages within its deletion time limit. The bo
 - Skip, next-puzzle, leaderboard and end-game controls are included.
 - The game uses a curated built-in list of Malayalam movie titles and clues; no additional Railway variables or database migrations are required.
 
+## Player Hide & Seek plugin
+
+- `/hidenseek` — create a group lobby for 3–20 players.
+- The host starts the game; one player is privately selected as the Hider and chooses a secret location.
+- All other players become Seekers and get a set of location buttons in the group. Each seeker gets one guess per round.
+- First correct seeker earns 5 points. If nobody finds the location before the 90-second search timer ends, the Hider earns 3 points.
+- The Hider has 45 seconds to choose a location. A missed hiding deadline ends the round without points.
+- Host can start another round, view scores, or end the game. Scores and active session state use the existing PostgreSQL `games_sessions` table; no new environment variables or migration are required.
+- Every player must open the bot and send `/start` before the host starts, because roles and the Hider's location picker are delivered privately.
+
 ## Pyrogram v2 String Session plugin
 
 Open Management → **Pyrogram String Session**, or use these commands in the bot's private chat:
