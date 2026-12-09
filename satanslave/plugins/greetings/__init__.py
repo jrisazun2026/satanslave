@@ -315,7 +315,7 @@ async def reveal_rules(callback: CallbackQuery, db_pool: asyncpg.Pool) -> None:
         await callback.answer("Group rules have not been set.", show_alert=True)
         return
     await callback.answer()
-    await callback.bot.send_message(chat_id, f"📜 <b>Group Rules</b>\n\n{escape(rules_text)}")
+    await callback.bot.send_message(chat_id, f"📜 Group Rules\n\n{rules_text}")
 
 
 @router.message(Command("setwelcome"))
@@ -424,4 +424,5 @@ async def unlock_commands(message: Message, db_pool: asyncpg.Pool) -> None:
 
 def register_greetings(pool: asyncpg.Pool) -> Router:
     router.message.middleware(PoolMiddleware(pool))
+    router.callback_query.middleware(PoolMiddleware(pool))
     return router
