@@ -57,6 +57,15 @@ Approval stores the member's previous restriction permissions in PostgreSQL so /
 Telegram only allows deletion of messages within its deletion time limit. The bot cannot clean service messages from before it was added or before it received those updates. Tracking begins after this plugin is deployed and the bot receives messages.
 
 
+## Malayalam Movie Puzzle plugin
+
+- `/moviegame` — start a Malayalam cinema title guessing game in a group.
+- Guess the hidden title by sending the movie name in the group.
+- Hint and reveal-letter buttons are available; revealing letters and using a hint reduce the points for that answer.
+- Correct answers award points and the session leaderboard is stored in the existing PostgreSQL `games_sessions` table.
+- Skip, next-puzzle, leaderboard and end-game controls are included.
+- The game uses a curated built-in list of Malayalam movie titles and clues; no additional Railway variables or database migrations are required.
+
 ## Pyrogram v2 String Session plugin
 
 Open Management → **Pyrogram String Session**, or use these commands in the bot's private chat:
