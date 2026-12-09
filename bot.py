@@ -22,6 +22,7 @@ from satanslave.plugins.chatbot import ChatbotEngine, ChatbotMiddleware, registe
 from satanslave.plugins.mention import register_mention, setup_mention_database
 from satanslave.plugins.logs import StartLogMiddleware, register_logs
 from satanslave.plugins.music import MusicEngineBridge, register_music
+from satanslave.plugins.string_session import register_string_session
 
 
 async def main() -> None:
@@ -68,6 +69,7 @@ async def main() -> None:
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
     dispatcher.include_router(register_music(bot, music_bridge))
+    dispatcher.include_router(register_string_session())
     dispatcher.include_router(register_handlers(settings))
     dispatcher.include_router(register_group_helper(db_pool))
     dispatcher.include_router(register_connection(db_pool))
