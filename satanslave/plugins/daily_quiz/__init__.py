@@ -6,9 +6,8 @@ import json
 import logging
 import random
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from html import escape
-from zoneinfo import ZoneInfo
 
 import asyncpg
 from aiogram import F, Router
@@ -18,7 +17,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
 router = Router(name="daily_quiz")
-IST = ZoneInfo("Asia/Kolkata")
+IST = timezone(timedelta(hours=5, minutes=30))
 QUESTION_SECONDS = 30
 TICK_SECONDS = 5
 QUESTIONS = [
