@@ -57,8 +57,6 @@ async def _expire(user_id: int) -> None:
         await asyncio.sleep(SESSION_TIMEOUT)
         if user_id in _flows:
             await _discard(user_id)
-            # Best effort notification; never log credentials or session data.
-            # The bot instance is not retained here, so the next command explains expiry.
     except asyncio.CancelledError:
         pass
 
@@ -68,6 +66,20 @@ def _touch(user_id: int, flow: SessionFlow) -> None:
         flow.timeout_task.cancel()
     flow.started_at = time.monotonic()
     flow.timeout_task = asyncio.create_task(_expire(user_id))
+
+
+def _is_session_flow_input(message: Message) -> bool:
+    """Match only non-command private messages for users in an active flow.
+
+    An unfiltered @router.message() handler consumes every otherwise-unmatched
+    update in aiogram and prevents /start, /help, and other plugin commands from
+    reaching their routers.
+    """
+    if not message.from_user or message.chat.type != "private":
+        return False
+    if message.text and message.text.strip().startswith("/"):
+        return False
+    return message.from_user.id in _flows
 
 
 async def _delete_sensitive_message(message: Message) -> None:
@@ -108,20 +120,15 @@ async def cancel_session_flow(message: Message) -> None:
     await message.answer("Session generation cancelled. Temporary client closed.")
 
 
-@router.message()
+@router.message(_is_session_flow_input)
 async def session_flow_input(message: Message) -> None:
-    if not message.from_user or message.chat.type != "private":
-        return
+    # The filter guarantees an active private-chat flow for this user.
     user_id = message.from_user.id
-    flow = _flows.get(user_id)
-    if not flow:
-        return
+    flow = _flows[user_id]
     if not message.text:
         await message.answer("Please send text for this step, or /cancelstringsession.")
         return
     value = message.text.strip()
-    if value.startswith("/"):
-        return
     _touch(user_id, flow)
 
     try:
