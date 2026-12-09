@@ -66,15 +66,17 @@ Telegram only allows deletion of messages within its deletion time limit. The bo
 - Skip, next-puzzle, leaderboard and end-game controls are included.
 - The game uses a curated built-in list of Malayalam movie titles and clues; no additional Railway variables or database migrations are required.
 
-## Player Hide & Seek plugin
+## Player Hide & Seek plugin (മലയാളം)
 
-- `/hidenseek` — create a group lobby for 3–20 players.
-- The host starts the game; one player is privately selected as the Hider and chooses a secret location.
-- All other players become Seekers and get a set of location buttons in the group. Each seeker gets one guess per round.
-- First correct seeker earns 5 points. If nobody finds the location before the 90-second search timer ends, the Hider earns 3 points.
-- The Hider has 45 seconds to choose a location. A missed hiding deadline ends the round without points.
-- Host can start another round, view scores, or end the game. Scores and active session state use the existing PostgreSQL `games_sessions` table; no new environment variables or migration are required.
-- Every player must open the bot and send `/start` before the host starts, because roles and the Hider's location picker are delivered privately.
+- `/hidenseek` — ഗ്രൂപ്പിൽ 3–20 പേർക്ക് ഒളിച്ചുകളി ആരംഭിക്കാം.
+- പട്ടികയിൽ **ചേരുക** അമർത്തി കളിക്കാർ പങ്കെടുക്കുക. കളി തുടങ്ങുന്നയാൾ **കളി തുടങ്ങുക** അമർത്തണം.
+- ഓരോ റൗണ്ടിലും ഒരാളെ രഹസ്യമായി **ഒളിക്കുന്നയാൾ** ആയി തിരഞ്ഞെടുക്കും. അയാൾക്ക് 45 സെക്കൻഡിനുള്ളിൽ ഒരു ഒളിസ്ഥലം തിരഞ്ഞെടുക്കാം.
+- ബാക്കിയുള്ളവർ **അന്വേഷകർ** ആണ്. ഗ്രൂപ്പിൽ ലഭിക്കുന്ന സ്ഥലങ്ങളുടെ ബട്ടണുകളിൽ നിന്ന് ഓരോരുത്തർക്കും ഒരു ഉത്തരം തിരഞ്ഞെടുക്കാം.
+- ആദ്യം ശരിയായ സ്ഥലം കണ്ടെത്തുന്ന അന്വേഷകന് 5 പോയിന്റ്. 90 സെക്കൻഡിനുള്ളിൽ ആരും കണ്ടെത്തിയില്ലെങ്കിൽ ഒളിക്കുന്നയാൾക്ക് 3 പോയിന്റ്.
+- ഒളിക്കുന്നയാൾക്ക് സമയത്തിനുള്ളിൽ സ്ഥലം തിരഞ്ഞെടുക്കാനായില്ലെങ്കിൽ ആ റൗണ്ടിൽ പോയിന്റ് ലഭിക്കില്ല.
+- കളി തുടങ്ങുന്നയാൾക്ക് അടുത്ത റൗണ്ട് തുടങ്ങാനും പോയിന്റുകൾ കാണാനും കളി അവസാനിപ്പിക്കാനും കഴിയും.
+- എല്ലാവരും ബോട്ടിന്റെ സ്വകാര്യ ചാറ്റിൽ `/start` അയച്ചിരിക്കണം. രഹസ്യ റോൾ സ്വകാര്യ സന്ദേശമായാണ് ലഭിക്കുക.
+- സ്കോറും കളിയുടെ നിലയും നിലവിലുള്ള PostgreSQL `games_sessions` പട്ടികയിൽ സൂക്ഷിക്കുന്നു. പുതിയ Railway variable-ഓ database migration-ഓ ആവശ്യമില്ല.
 
 ## Pyrogram v2 String Session plugin
 
