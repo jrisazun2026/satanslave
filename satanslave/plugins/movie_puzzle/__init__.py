@@ -69,6 +69,58 @@ def _normal(value: str) -> str:
     value = re.sub(r"[\s\W_]+", "", value, flags=re.UNICODE)
     return value
 
+
+# Common Manglish spellings accepted alongside the original Malayalam titles.
+MANGLISH_ALIASES = {
+    "ദൃശ്യം": ["drishyam", "drishyam 1", "drushyam"],
+    "മണിച്ചിത്രത്താഴ്": ["manichitrathazhu", "manichithrathazhu", "manichithrathazh"],
+    "പ്രേമം": ["premam"],
+    "ബാംഗ്ലൂർ ഡേയ്സ്": ["bangalore days", "banglore days", "bangloor days"],
+    "ഉസ്താദ് ഹോട്ടൽ": ["ustad hotel", "usthad hotel"],
+    "കുമ്പളങ്ങി നൈറ്റ്സ്": ["kumbalangi nights", "kumbalangi night"],
+    "ആവേശം": ["avesham"],
+    "മഞ്ഞുമ്മൽ ബോയ്സ്": ["manjummel boys", "manjumel boys"],
+    "കിലുക്കം": ["kilukkam"],
+    "നാടോടിക്കാറ്റ്": ["nadodikkattu", "nadodikattu", "nadodikattu"],
+    "ചിത്രം": ["chithram", "chitram"],
+    "വരവേൽപ്പ്": ["varavelppu", "varavelp"],
+    "ഇൻ ഹരിഹർ നഗർ": ["in harihar nagar", "in harihar nagar"],
+    "ഗോഡ്ഫാദർ": ["godfather", "god father"],
+    "സ്പടികം": ["spadikam", "spadikkam", "സ്ഫടികം"],
+    "കമ്മട്ടിപ്പാടം": ["kammatipaadam", "kammattipadam", "kammattipaadam"],
+    "ആക്ഷൻ ഹീറോ ബിജു": ["action hero biju"],
+    "തൊണ്ടിമുതലും ദൃക്സാക്ഷിയും": ["thondimuthalum driksakshiyum", "thondimuthalum drik sakshiyum"],
+    "ജോജി": ["joji"],
+    "ഹോം": ["home"],
+    "നൻപകൽ നേരത്ത് മയക്കം": ["nanpakal nerathu mayakkam", "nanpakal nerath mayakkam"],
+    "കാതൽ": ["kaathal", "kaathal the core", "kathal"],
+    "പ്രേമലു": ["premalu"],
+    "ആട്": ["aadu"],
+    "വെള്ളിമൂങ്ങ": ["vellimoonga", "velli moonga"],
+    "മഹേഷിന്റെ പ്രതികാരം": ["maheshinte prathikaram", "maheshinte prathikaaram"],
+    "സുഡാനി ഫ്രം നൈജീരിയ": ["sudani from nigeria", "sudani from naigeria"],
+    "അങ്കമാലി ഡയറീസ്": ["angamaly diaries", "ankamali diaries"],
+    "പുലിമുരുകൻ": ["pulimurugan", "puli murugan"],
+    "ലൂസിഫർ": ["lucifer"],
+    "മിന്നൽ മുരളി": ["minnal murali"],
+    "ജന ഗണ മന": ["jana gana mana", "janaganamana"],
+    "2018": ["2018"],
+    "ആടുജീവിതം": ["aadujeevitham", "goat life", "aatujeevitham"],
+    "ക്യാപ്റ്റൻ": ["captain"],
+    "എന്ന് നിന്റെ മൊയ്തീൻ": ["ennu ninte moideen", "enn ninte moideen", "ennu ninte moytheen"],
+    "ഉയരെ": ["uyare"],
+    "ഹൃദയം": ["hridayam", "hrudayam"],
+    "ദി ഗ്രേറ്റ് ഇന്ത്യൻ കിച്ചൺ": ["the great indian kitchen", "great indian kitchen"],
+    "ക്ലാസ്‌മേറ്റ്സ്": ["classmates", "class mates"],
+    "റോമാഞ്ചം": ["romancham", "romancham"],
+}
+
+def _is_correct_answer(answer: str, title: str) -> bool:
+    candidate = _normal(answer)
+    accepted = {_normal(title)}
+    accepted.update(_normal(alias) for alias in MANGLISH_ALIASES.get(title, []))
+    return candidate in accepted
+
 def _mask(title: str, revealed: list[int]) -> str:
     return "".join(ch if ch == " " or not ch.isalnum() or i in revealed else "_" for i, ch in enumerate(title))
 
@@ -260,7 +312,7 @@ async def movie_callback(callback: CallbackQuery, db_pool: asyncpg.Pool):
 async def _answer_handler(message: Message, movie_game, db_pool: asyncpg.Pool):
     row, state = movie_game
     answer = message.text or ""
-    if _normal(answer) != _normal(state["movie"][0]):
+    if not _is_correct_answer(answer, state["movie"][0]):
         return
     uid = str(message.from_user.id)
     revealed_count = len(state.get("revealed", []))
