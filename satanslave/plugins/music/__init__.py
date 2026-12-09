@@ -283,7 +283,7 @@ class MusicController:
             return
         enabled = await self.is_enabled(message.chat.id)
         status = "🟢 ON" if enabled else "🔴 OFF"
-        await message.answer("🎵 <b>Music Plugin Settings</b>\\nStatus: " + status + "\\nOFF ആക്കിയാൽ നിലവിലെ stream നിർത്തുകയും Queue clear ചെയ്യുകയും ചെയ്യും.", reply_markup=self._settings_keyboard(message.chat.id, enabled))
+        await message.answer("🎵 <b>Music Plugin Settings</b>\nStatus: " + status + "\nOFF ആക്കിയാൽ നിലവിലെ stream നിർത്തുകയും Queue clear ചെയ്യുകയും ചെയ്യും.", reply_markup=self._settings_keyboard(message.chat.id, enabled))
 
     async def set_enabled(self, chat_id: int, enabled: bool) -> None:
         await self.db_pool.execute("""
@@ -305,9 +305,9 @@ class MusicController:
             if player:
                 try:
                     if player.photo:
-                        await self.bot.edit_message_caption(chat_id, player.message_id, caption="🔴 <b>Music Plugin OFF</b>\\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
+                        await self.bot.edit_message_caption(chat_id, player.message_id, caption="🔴 <b>Music Plugin OFF</b>\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
                     else:
-                        await self.bot.edit_message_text(chat_id, player.message_id, text="🔴 <b>Music Plugin OFF</b>\\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
+                        await self.bot.edit_message_text(chat_id, player.message_id, text="🔴 <b>Music Plugin OFF</b>\n⏹ Playback stopped · Queue cleared.", parse_mode="HTML", reply_markup=None)
                 except Exception: pass
 
     async def _resolve(self, query: str, video: bool) -> Track:
@@ -662,7 +662,7 @@ class MusicController:
             await self.set_enabled(chat_id, enabled)
             status = "🟢 ON" if enabled else "🔴 OFF"
             detail = "Music playback enabled." if enabled else "Playback stopped and queue cleared."
-            await callback.message.edit_text("🎵 <b>Music Plugin Settings</b>\\nStatus: " + status + "\\n" + detail, reply_markup=self._settings_keyboard(chat_id, enabled), parse_mode="HTML")
+            await callback.message.edit_text("🎵 <b>Music Plugin Settings</b>\nStatus: " + status + "\n" + detail, reply_markup=self._settings_keyboard(chat_id, enabled), parse_mode="HTML")
             await callback.answer("Music enabled." if enabled else "Music disabled; stream stopped and queue cleared.")
             return
         track=self.current.get(chat_id)
