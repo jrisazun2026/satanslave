@@ -18,6 +18,7 @@ from aiogram.dispatcher.middlewares.base import BaseMiddleware
 router = Router(name="greetings")
 GROUP_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
 _settings_cache = AsyncTTLCache()
+_welcome_ai_engine: Any = None
 
 
 async def _cached_greeting(pool: asyncpg.Pool, chat_id: int):
@@ -364,7 +365,7 @@ async def delete_goodbye(message: Message, db_pool: asyncpg.Pool) -> None:
 
 
 @router.message(F.chat.type.in_(GROUP_TYPES), F.new_chat_members)
-async def welcome_new_members(message: Message, db_pool: asyncpg.Pool, ai_engine: Any = None) -> None:
+async def welcome_new_members(message: Message, db_pool: asyncpg.Pool) -> None:
     row = await _cached_greeting(db_pool, message.chat.id)
     custom_text = row["welcome_text"] if row else None
     for member in message.new_chat_members:
@@ -389,9 +390,9 @@ async def welcome_new_members(message: Message, db_pool: asyncpg.Pool, ai_engine
                 },
             ]
             generated = None
-            if ai_engine is not None:
+            if _welcome_ai_engine is not None:
                 try:
-                    generated = await ai_engine._generate(prompt)
+                    generated = await _welcome_ai_engine._generate(prompt)
                 except Exception:
                     generated = None
             if generated and generated.strip():
@@ -459,10 +460,8 @@ async def unlock_commands(message: Message, db_pool: asyncpg.Pool) -> None:
 
 
 def register_greetings(pool: asyncpg.Pool, ai_engine: Any = None) -> Router:
+    global _welcome_ai_engine
+    _welcome_ai_engine = ai_engine
     router.message.middleware(PoolMiddleware(pool))
-    # The welcome handler receives the shared chatbot provider/quota engine when available.
-    for handler in router.message.handlers:
-        if getattr(handler.callback, "__name__", "") == "welcome_new_members":
-            handler.callback.__defaults__ = (ai_engine,)
     router.callback_query.middleware(PoolMiddleware(pool))
     return router
