@@ -29,6 +29,7 @@ from satanslave.plugins.hide_seek import register_hide_seek
 from satanslave.plugins.xp_levels import register_xp, setup_xp_database
 from satanslave.plugins.daily_quiz import register_daily_quiz, setup_daily_quiz_database, daily_quiz_loop
 from satanslave.plugins.tracking import TrackingMiddleware, register_tracking, setup_tracking_database
+from satanslave.plugins.railway_control import register_railway_control
 
 
 
@@ -119,6 +120,9 @@ BOT_COMMANDS = [
     ("history", "Show a member profile change history"),
     ("allhistory", "Show recent group profile changes"),
     ("tracking", "Configure profile change alerts"),
+    ("deploy", "Deploy latest GitHub main commit to Railway (owner)"),
+    ("railway", "Show Railway workspace information (owner)"),
+    ("railwaystatus", "Show Railway project deployment status (owner)"),
 ]
 
 async def register_bot_commands(bot: Bot) -> None:
@@ -182,6 +186,7 @@ async def main() -> None:
     dispatcher.include_router(register_daily_quiz(db_pool))
     dispatcher.include_router(register_xp(db_pool))
     dispatcher.include_router(register_tracking(db_pool))
+    dispatcher.include_router(register_railway_control())
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
