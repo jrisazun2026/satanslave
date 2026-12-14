@@ -183,7 +183,7 @@ async def main() -> None:
     dispatcher.include_router(register_group_helper(db_pool))
     dispatcher.include_router(register_connection(db_pool))
     dispatcher.include_router(register_decorators(db_pool))
-    dispatcher.include_router(register_greetings(db_pool))
+    dispatcher.include_router(register_greetings(db_pool, chatbot_engine))
     logging.info("%s is starting; polling enabled.", settings.bot_name)
     scan_task = asyncio.create_task(inactive_scan_loop(bot, db_pool))
     quiz_task = asyncio.create_task(daily_quiz_loop(bot, db_pool))
