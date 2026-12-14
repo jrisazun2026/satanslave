@@ -189,13 +189,13 @@ def register_handlers(settings: Settings) -> Router:
         if callback.message:
             await _safe_edit_text(
                 callback.message,
-                "🕵️ <b>Tracking</b>\\n\\n"
-                "SangMata-style group member profile history. The bot records visible name and username changes when a member next sends a message.\\n\\n"
-                "<b>Commands</b>\\n"
-                "/history — show your history; reply to a member or add USER_ID to view theirs.\\n"
-                "/allhistory — show the latest 20 changes in this group.\\n"
-                "/tracking status — show alert status.\\n"
-                "/tracking on|off — enable or silence change alerts (admins).\\n\\n"
+                "🕵️ <b>Tracking</b>\n\n"
+                "SangMata-style group member profile history. The bot records visible name and username changes when a member next sends a message.\n\n"
+                "<b>Commands</b>\n"
+                "/history — show your history; reply to a member or add USER_ID to view theirs.\n"
+                "/allhistory — show the latest 20 changes in this group.\n"
+                "/tracking status — show alert status.\n"
+                "/tracking on|off — enable or silence change alerts (admins).\n\n"
                 "<i>Telegram Bot API does not provide live profile-change events or profile bio/photo history. Changes are detected on the member's next group message; collection continues when alerts are off.</i>",
                 reply_markup=management_keyboard(),
             )
