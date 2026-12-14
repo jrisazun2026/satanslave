@@ -51,6 +51,12 @@ async def setup_xp_database(pool: asyncpg.Pool) -> None:
         CREATE INDEX IF NOT EXISTS xp_members_leaderboard_idx
         ON xp_members (chat_id, xp DESC)
     """)
+    await pool.execute("""
+        CREATE TABLE IF NOT EXISTS xp_level_announcements (
+            chat_id BIGINT NOT NULL, user_id BIGINT NOT NULL, level INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (chat_id, user_id)
+        )
+    """)
 
 
 def register_xp(pool: asyncpg.Pool) -> Router:
@@ -66,43 +72,28 @@ def register_xp(pool: asyncpg.Pool) -> Router:
             INSERT INTO xp_members (chat_id, user_id, username, display_name, xp, last_message_xp)
             VALUES ($1, $2, $3, $4, $5, NOW())
             ON CONFLICT (chat_id, user_id) DO UPDATE
-            SET username = EXCLUDED.username,
-                display_name = EXCLUDED.display_name,
-                xp = CASE
-                    WHEN xp_members.last_message_xp IS NULL
-                      OR xp_members.last_message_xp <= NOW() - INTERVAL '60 seconds'
-                    THEN xp_members.xp + $5 ELSE xp_members.xp END,
-                last_message_xp = CASE
-                    WHEN xp_members.last_message_xp IS NULL
-                      OR xp_members.last_message_xp <= NOW() - INTERVAL '60 seconds'
-                    THEN NOW() ELSE xp_members.last_message_xp END,
-                updated_at = NOW()
+            SET username=EXCLUDED.username, display_name=EXCLUDED.display_name,
+                xp=xp_members.xp+$5, last_message_xp=NOW(), updated_at=NOW()
+            WHERE xp_members.last_message_xp IS NULL
+               OR xp_members.last_message_xp <= NOW()-INTERVAL '60 seconds'
             RETURNING xp
         """, message.chat.id, user.id, user.username, display_name, random.randint(MIN_MESSAGE_XP, MAX_MESSAGE_XP))
-        # Level-up notification is emitted only when a message actually earned XP.
-        earned = await pool.fetchval("""
-            SELECT last_message_xp = date_trunc('second', NOW())
-            FROM xp_members WHERE chat_id=$1 AND user_id=$2
-        """, message.chat.id, user.id)
-        if earned:
-            xp = int(row["xp"])
-            level = level_for_xp(xp)
-            previous = await pool.fetchval("""
-                SELECT COALESCE(MAX(level), 0) FROM xp_level_announcements
-                WHERE chat_id=$1 AND user_id=$2
-            """, message.chat.id, user.id)
-            if level > int(previous or 0):
-                await pool.execute("""
-                    INSERT INTO xp_level_announcements (chat_id,user_id,level)
-                    VALUES ($1,$2,$3)
-                    ON CONFLICT (chat_id,user_id) DO UPDATE SET level=EXCLUDED.level
-                """, message.chat.id, user.id, level)
-                if level > 0:
-                    await message.answer(
-                        f"🎉 {user.mention_html()} reached <b>Level {level}</b>! "
-                        f"Keep chatting to earn more XP."
-                    )
-
+        if row is None:
+            return
+        xp = int(row["xp"])
+        level = level_for_xp(xp)
+        previous = await pool.fetchval(
+            "SELECT level FROM xp_level_announcements WHERE chat_id=$1 AND user_id=$2",
+            message.chat.id, user.id,
+        )
+        if level > int(previous or 0):
+            await pool.execute("""
+                INSERT INTO xp_level_announcements (chat_id,user_id,level) VALUES ($1,$2,$3)
+                ON CONFLICT (chat_id,user_id) DO UPDATE SET level=EXCLUDED.level
+            """, message.chat.id, user.id, level)
+            if level > 0:
+                await message.answer(f"🎉 {user.mention_html()} reached <b>Level {level}</b>! Keep chatting.")
+ 
     @router.message(Command("level", "xp"))
     async def my_level(message: Message) -> None:
         user = message.from_user
@@ -137,24 +128,15 @@ def register_xp(pool: asyncpg.Pool) -> Router:
             INSERT INTO xp_members (chat_id,user_id,username,display_name,xp,daily_claimed_on)
             VALUES ($1,$2,$3,$4,$5,$6)
             ON CONFLICT (chat_id,user_id) DO UPDATE
-            SET xp = CASE WHEN xp_members.daily_claimed_on IS DISTINCT FROM $6
-                          THEN xp_members.xp + $5 ELSE xp_members.xp END,
-                daily_claimed_on = CASE WHEN xp_members.daily_claimed_on IS DISTINCT FROM $6
-                                        THEN $6 ELSE xp_members.daily_claimed_on END,
-                username=EXCLUDED.username, display_name=EXCLUDED.display_name,
-                updated_at=NOW()
-            RETURNING xp, daily_claimed_on
+            SET xp=xp_members.xp+$5, daily_claimed_on=$6,
+                username=EXCLUDED.username, display_name=EXCLUDED.display_name, updated_at=NOW()
+            WHERE xp_members.daily_claimed_on IS DISTINCT FROM $6
+            RETURNING xp
         """, message.chat.id, user.id, user.username, user.full_name, DAILY_REWARD_XP, date.today())
-        if row["daily_claimed_on"] == date.today():
-            # The RETURNING date alone cannot distinguish a fresh claim; inspect transaction marker.
-            claimed = await pool.fetchval(
-                "SELECT updated_at >= date_trunc('day', NOW()) FROM xp_members WHERE chat_id=$1 AND user_id=$2",
-                message.chat.id, user.id,
-            )
-            if claimed:
-                await message.answer(f"🎁 Daily reward: <b>+{DAILY_REWARD_XP} XP</b>! Total: <b>{row['xp']:,} XP</b>")
-                return
-        await message.answer("⏳ ഇന്നത്തെ Daily Reward ഇതിനകം claim ചെയ്തിട്ടുണ്ട്. നാളെ വീണ്ടും ശ്രമിക്കൂ!")
+        if row is None:
+            await message.answer("⏳ ഇന്നത്തെ Daily Reward ഇതിനകം claim ചെയ്തിട്ടുണ്ട്. നാളെ വീണ്ടും ശ്രമിക്കൂ!")
+            return
+        await message.answer(f"🎁 Daily reward: <b>+{DAILY_REWARD_XP} XP</b>! Total: <b>{int(row['xp']):,} XP</b>")
 
     @router.message(Command("xprank", "xpleaderboard"))
     async def leaderboard(message: Message) -> None:
