@@ -1,4 +1,4 @@
-"""Global ban registry with mandatory reason and screenshot evidence."""
+"""Global ban registry; screenshot evidence is optional."""
 from __future__ import annotations
 
 import logging
@@ -36,6 +36,7 @@ async def setup_global_ban_database(pool: asyncpg.Pool) -> None:
             unbanned_at TIMESTAMPTZ
         )
     """)
+    await pool.execute("ALTER TABLE global_bans ALTER COLUMN evidence_file_id DROP NOT NULL")
     await pool.execute("""
         CREATE TABLE IF NOT EXISTS global_ban_group_actions (
             user_id BIGINT NOT NULL,
@@ -133,8 +134,8 @@ async def global_ban(message: Message, db_pool: asyncpg.Pool) -> None:
     evidence = _evidence(message)
     if not target_id:
         await message.reply(
-            "Usage: reply to the target user's message with /gban REASON and attach a screenshot, "
-            "or send /gban USER_ID REASON with the screenshot attached."
+            "Usage: reply to the target user's message with /gban REASON, "
+            "or send /gban USER_ID REASON. Screenshot evidence is optional."
         )
         return
     if not reason:
@@ -142,9 +143,6 @@ async def global_ban(message: Message, db_pool: asyncpg.Pool) -> None:
         return
     if len(reason) > 700:
         await message.reply("❌ Please keep the reason under 700 characters.")
-        return
-    if not evidence:
-        await message.reply("❌ Screenshot evidence is mandatory. Attach a screenshot to the /gban command (or reply to a screenshot).")
         return
     if target_id == message.from_user.id:
         await message.reply("❌ You cannot Global Ban yourself.")
@@ -157,7 +155,7 @@ async def global_ban(message: Message, db_pool: asyncpg.Pool) -> None:
     except Exception:
         pass
 
-    file_id, file_unique_id = evidence
+    file_id, file_unique_id = evidence if evidence else (None, None)
     await db_pool.execute(
         """INSERT INTO global_bans(user_id,reason,evidence_file_id,evidence_unique_id,banned_by,is_active,banned_at,unbanned_by,unbanned_at)
            VALUES($1,$2,$3,$4,$5,TRUE,NOW(),NULL,NULL)
@@ -193,7 +191,7 @@ async def global_ban(message: Message, db_pool: asyncpg.Pool) -> None:
         f"👤 User: {user_link(target_user) if target_user else f'<code>{target_id}</code>'}\n"
         f"👮 Banned by: {user_link(message.from_user)}\n"
         f"📝 Reason: {escape(reason)}\n"
-        f"📸 Screenshot evidence: saved\n"
+        f"📸 Screenshot evidence: {'saved' if file_id else 'not attached'}\n"
         f"✅ Groups banned: {success} | ⚠️ Failed: {failed}",
     )
     confirmation = (
@@ -293,16 +291,18 @@ async def global_ban_info(message: Message, db_pool: asyncpg.Pool) -> None:
         await message.reply("No Global Ban record found for this user.")
         return
     status = "ACTIVE" if row["is_active"] else "REVOKED"
-    await message.reply_photo(
-        row["evidence_file_id"],
-        caption=(
-            f"🌐 <b>GLOBAL BAN RECORD — {status}</b>\n"
-            f"👤 User: <code>{row['user_id']}</code>\n"
-            f"📝 Reason: {escape(row['reason'])}\n"
-            f"👮 Action by: <code>{row['banned_by']}</code>\n"
-            f"🕒 At: {row['banned_at']:%Y-%m-%d %H:%M UTC}"
-        ),
+    caption = (
+        f"🌐 <b>GLOBAL BAN RECORD — {status}</b>\\n"
+        f"👤 User: <code>{row['user_id']}</code>\\n"
+        f"📝 Reason: {escape(row['reason'])}\\n"
+        f"👮 Action by: <code>{row['banned_by']}</code>\\n"
+        f"🕒 At: {row['banned_at']:%Y-%m-%d %H:%M UTC}\\n"
+        f"📸 Evidence: {'attached' if row['evidence_file_id'] else 'not attached'}"
     )
+    if row["evidence_file_id"]:
+        await message.reply_photo(row["evidence_file_id"], caption=caption)
+    else:
+        await message.reply(caption)
 
 
 @router.message(F.chat.type.in_(GROUP_TYPES), F.new_chat_members)
