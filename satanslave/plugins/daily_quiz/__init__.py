@@ -167,7 +167,7 @@ async def daily_quiz_command(message: Message, command: CommandObject, db_pool: 
         await message.reply(
             "✅ <b>ദിവസത്തെ ക്വിസ് പ്രവർത്തനക്ഷമമാക്കി!</b>\n"
             "ദിവസവും 5 ചോദ്യങ്ങൾ വ്യത്യസ്ത സമയങ്ങളിൽ സ്വയം വരും. ഓരോ ദിവസത്തെയും സമയങ്ങൾ മാറിക്കൊണ്ടിരിക്കും.\n"
-            "ഓരോ ചോദ്യത്തിനും 30 സെക്കൻഡ്; ശരിയുത്തരത്തിന് 10 പോയിന്റ്.\n"
+            "ഓരോ ചോദ്യത്തിനും 2 മിനിറ്റ്; ബട്ടൺ, A/B/C/D, 1–4, അല്ലെങ്കിൽ ഉത്തരമായി ടെക്സ്റ്റ് അയക്കാം. ശരിയുത്തരത്തിന് 10 പോയിന്റ്.\n"
             "ഫോട്ടോയും പൊതുവിജ്ഞാനവും ഉൾപ്പെടുന്ന ചോദ്യങ്ങൾ മലയാളത്തിൽ മാത്രം."
         )
     elif action == "off":
@@ -246,6 +246,91 @@ async def quiz_rank(message: Message, command: CommandObject, db_pool: asyncpg.P
     lines = [f"{i}. {escape(row['user_name'])} — <b>{row['points']}</b>" for i,row in enumerate(rows,1)]
     await message.reply(f"🏆 <b>{title} ക്വിസ് ലീഡർബോർഡ്</b>\n\n" + "\n".join(lines))
 
+def _normalize_answer(value: str) -> str:
+    import re
+    value = value.casefold().strip()
+    value = re.sub(r"[\\s\\W_]+", "", value, flags=re.UNICODE)
+    return value
+
+
+# Common Manglish spellings for the correct answers in the built-in question bank.
+_MANGLISH_CORRECT = {
+    "thiruvananthapuram": 1, "trivandrum": 1,
+    "prakashasamsleshanam": 1, "prakashasamshleshanam": 1, "photosynthesis": 1,
+    "11": 2, "pathinonnu": 2, "pathinon": 2,
+    "baalan": 0, "bala": 0, "balan": 0,
+    "thamara": 2, "lotus": 2,
+    "pacific": 3, "pasific": 3,
+    "cpu": 1, "seepee-yu": 1, "seepiyu": 1,
+    "1947": 2, "vyazham": 2, "vyazham": 2, "jupiter": 2,
+    "1969": 1, "anchu": 1, "5": 1,
+    "newyork": 2, "newyork": 2,
+    "periyar": 1, "skin": 2, "tholi": 2,
+    "timburnerslee": 1, "timbernerslee": 1,
+    "1950january26": 2, "tajmahal": 1, "cricketbat": 1,
+    "earth": 2, "bhoomi": 2, "athirappally": 3, "vellachattam": 3,
+    "airplane": 2, "vimanam": 2, "tiger": 0, "kaduva": 0,
+    "cricket": 2,
+}
+
+
+def _parse_typed_option(text: str, question: dict) -> int | None:
+    value = _normalize_answer(text)
+    if not value:
+        return None
+    aliases = {
+        "a": 0, "1": 0, "optiona": 0, "ഒന്ന്": 0,
+        "b": 1, "2": 1, "optionb": 1, "രണ്ട്": 1,
+        "c": 2, "3": 2, "optionc": 2, "മൂന്ന്": 2,
+        "d": 3, "4": 3, "optiond": 3, "നാല്": 3,
+    }
+    if value in aliases:
+        return aliases[value]
+    for index, option in enumerate(question["options"]):
+        if value == _normalize_answer(option):
+            return index
+    correct_index = int(question["answer"])
+    if value in _MANGLISH_CORRECT and _MANGLISH_CORRECT[value] == correct_index:
+        return correct_index
+    return None
+
+
+async def _record_quiz_answer(pool, chat_id: int, user_id: int, user_name: str, qid: str, option: int):
+    row = await pool.fetchrow("SELECT state,enabled FROM daily_quiz_groups WHERE chat_id=$1", chat_id)
+    if not row or not row["enabled"]:
+        return "inactive"
+    state = _json(row["state"])
+    active = state.get("active")
+    if not active or active.get("qid") != qid or datetime.fromisoformat(active["deadline"]) <= _now():
+        return "expired"
+    question = active["question"]
+    if option not in range(4):
+        return "invalid"
+    correct = option == int(question["answer"])
+    inserted = await pool.fetchval(
+        """INSERT INTO daily_quiz_answers(chat_id,question_key,user_id,option_index,is_correct)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING TRUE""",
+        chat_id, qid, user_id, option, correct,
+    )
+    if not inserted:
+        return "duplicate"
+    if correct:
+        today = _now().date()
+        week = today - timedelta(days=today.weekday())
+        await pool.execute(
+            """INSERT INTO daily_quiz_scores(chat_id,user_id,user_name,total_points,daily_points,weekly_points,score_day,score_week)
+            VALUES($1,$2,$3,10,10,10,$4,$5)
+            ON CONFLICT(chat_id,user_id) DO UPDATE SET
+            user_name=EXCLUDED.user_name,
+            total_points=daily_quiz_scores.total_points+10,
+            daily_points=CASE WHEN daily_quiz_scores.score_day=EXCLUDED.score_day THEN daily_quiz_scores.daily_points+10 ELSE 10 END,
+            weekly_points=CASE WHEN daily_quiz_scores.score_week=EXCLUDED.score_week THEN daily_quiz_scores.weekly_points+10 ELSE 10 END,
+            score_day=EXCLUDED.score_day,score_week=EXCLUDED.score_week""",
+            chat_id, user_id, user_name, today, week,
+        )
+    return "correct" if correct else "wrong"
+
+
 @router.callback_query(F.data.startswith("dq:"))
 async def daily_quiz_answer(callback: CallbackQuery, db_pool: asyncpg.Pool):
     if not callback.message or callback.message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
@@ -257,46 +342,49 @@ async def daily_quiz_answer(callback: CallbackQuery, db_pool: asyncpg.Pool):
     except (ValueError, TypeError):
         await callback.answer("ഈ ചോദ്യത്തിന്റെ ബട്ടൺ ശരിയല്ല.", show_alert=True)
         return
-    row = await db_pool.fetchrow("SELECT state,enabled FROM daily_quiz_groups WHERE chat_id=$1", callback.message.chat.id)
+    status = await _record_quiz_answer(
+        db_pool, callback.message.chat.id, callback.from_user.id,
+        callback.from_user.full_name, qid, option,
+    )
+    messages = {
+        "inactive": "ഈ ഗ്രൂപ്പിൽ ഇപ്പോൾ ക്വിസ് പ്രവർത്തിക്കുന്നില്ല.",
+        "expired": "ഈ ചോദ്യത്തിന്റെ സമയം കഴിഞ്ഞു.",
+        "invalid": "ഓപ്ഷൻ ശരിയല്ല.",
+        "duplicate": "ഈ ചോദ്യത്തിന് നിങ്ങൾ ഇതിനകം ഉത്തരം നൽകി.",
+        "correct": "🎉 ശരിയുത്തരം! 10 പോയിന്റ് നേടി.",
+        "wrong": "ഉത്തരം രേഖപ്പെടുത്തി. അടുത്ത തവണ ശ്രമിക്കൂ!",
+    }
+    await callback.answer(messages[status], show_alert=status in {"inactive", "expired", "invalid", "duplicate"})
+
+
+@router.message(F.chat.type.in_({"group", "supergroup"}), F.text, ~F.text.startswith("/"))
+async def daily_quiz_typed_answer(message: Message, db_pool: asyncpg.Pool):
+    if not message.from_user or message.from_user.is_bot:
+        return
+    row = await db_pool.fetchrow(
+        "SELECT state,enabled FROM daily_quiz_groups WHERE chat_id=$1", message.chat.id
+    )
     if not row or not row["enabled"]:
-        await callback.answer("ഈ ഗ്രൂപ്പിൽ ഇപ്പോൾ ക്വിസ് പ്രവർത്തിക്കുന്നില്ല.", show_alert=True)
         return
     state = _json(row["state"])
     active = state.get("active")
-    if not active or active.get("qid") != qid or datetime.fromisoformat(active["deadline"]) <= _now():
-        await callback.answer("ഈ ചോദ്യത്തിന്റെ സമയം കഴിഞ്ഞു.", show_alert=True)
+    if not active or datetime.fromisoformat(active["deadline"]) <= _now():
         return
-    question = active["question"]
-    if option not in range(4):
-        await callback.answer("ഓപ്ഷൻ ശരിയല്ല.", show_alert=True)
+    option = _parse_typed_option(message.text or "", active["question"])
+    if option is None:
         return
-    correct = option == int(question["answer"])
-    inserted = await db_pool.fetchval(
-        """INSERT INTO daily_quiz_answers(chat_id,question_key,user_id,option_index,is_correct)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING TRUE""",
-        callback.message.chat.id, qid, callback.from_user.id, option, correct,
+    status = await _record_quiz_answer(
+        db_pool, message.chat.id, message.from_user.id,
+        message.from_user.full_name, active["qid"], option,
     )
-    if not inserted:
-        await callback.answer("ഈ ചോദ്യത്തിന് നിങ്ങൾ ഇതിനകം ഉത്തരം നൽകി.", show_alert=True)
-        return
-    if correct:
-        today = _now().date()
-        week = today - timedelta(days=today.weekday())
-        await db_pool.execute(
-            """INSERT INTO daily_quiz_scores(chat_id,user_id,user_name,total_points,daily_points,weekly_points,score_day,score_week)
-            VALUES($1,$2,$3,10,10,10,$4,$5)
-            ON CONFLICT(chat_id,user_id) DO UPDATE SET
-            user_name=EXCLUDED.user_name,
-            total_points=daily_quiz_scores.total_points+10,
-            daily_points=CASE WHEN daily_quiz_scores.score_day=EXCLUDED.score_day THEN daily_quiz_scores.daily_points+10 ELSE 10 END,
-            weekly_points=CASE WHEN daily_quiz_scores.score_week=EXCLUDED.score_week THEN daily_quiz_scores.weekly_points+10 ELSE 10 END,
-            score_day=EXCLUDED.score_day,score_week=EXCLUDED.score_week""",
-            callback.message.chat.id, callback.from_user.id, callback.from_user.full_name, today, week,
-        )
-        await callback.answer("🎉 ശരിയുത്തരം! 10 പോയിന്റ് നേടി.")
-    else:
-        await callback.answer("ഉത്തരം രേഖപ്പെടുത്തി. അടുത്ത തവണ ശ്രമിക്കൂ!")
-    
+    if status == "correct":
+        await message.reply("🎉 ശരിയുത്തരം! +10 പോയിന്റ് നേടി.")
+    elif status == "wrong":
+        await message.reply("ഉത്തരം രേഖപ്പെടുത്തി. അടുത്ത തവണ ശ്രമിക്കൂ!")
+    elif status == "duplicate":
+        await message.reply("ഈ ചോദ്യത്തിന് നിങ്ങൾ ഇതിനകം ഉത്തരം നൽകി.")
+
+
 async def _finish_question(bot, pool, chat_id: int, state: dict):
     active = state.get("active")
     if not active:
