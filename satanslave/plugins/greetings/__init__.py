@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from html import escape
 import os
+import random
 from typing import Any
 
 import asyncpg
@@ -363,18 +364,53 @@ async def delete_goodbye(message: Message, db_pool: asyncpg.Pool) -> None:
 
 
 @router.message(F.chat.type.in_(GROUP_TYPES), F.new_chat_members)
-async def welcome_new_members(message: Message, db_pool: asyncpg.Pool) -> None:
+async def welcome_new_members(message: Message, db_pool: asyncpg.Pool, ai_engine: Any = None) -> None:
     row = await _cached_greeting(db_pool, message.chat.id)
-    if not row or not row["welcome_text"]:
-        return
+    custom_text = row["welcome_text"] if row else None
     for member in message.new_chat_members:
-        rendered = _render(row["welcome_text"], member, message.chat.title or "")
-        rendered, markup = _greeting_markup(rendered, row["welcome_button_label"], row["welcome_button_url"], message.chat.id)
+        if custom_text:
+            template = custom_text
+        else:
+            first_name = getattr(member, "first_name", "") or "friend"
+            group_name = message.chat.title or "our group"
+            prompt = [
+                {
+                    "role": "system",
+                    "content": (
+                        "Write one short, warm, varied Telegram group welcome message. "
+                        "Use the member first name and group name. Choose naturally between Malayalam, "
+                        "Manglish and English. No markdown or HTML, no claims about the person, "
+                        "no more than 2 short sentences. Return only the message."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Welcome {first_name} to {group_name}. Make it friendly and not generic.",
+                },
+            ]
+            generated = None
+            if ai_engine is not None:
+                try:
+                    generated = await ai_engine._generate(prompt)
+                except Exception:
+                    generated = None
+            if generated and generated.strip():
+                template = escape(generated.strip()[:700])
+            else:
+                template = random.choice([
+                    "🎉 Welcome {first} to {chatname}! സന്തോഷത്തോടെ ഇവിടെ കൂടിക്കോളൂ! ❤️",
+                    "🌟 Hey {first}, welcome to {chatname}! പുതിയ കൂട്ടുകാരന്/കൂട്ടുകാരിക്ക് ഹൃദയം നിറഞ്ഞ സ്വാഗതം!",
+                    "💐 {first}, {chatname}-ലേക്ക് സ്വാഗതം! Have fun and enjoy the community!",
+                    "🤗 ഒരു വലിയ സ്വാഗതം {first}! {chatname}-ൽ നല്ല സൗഹൃദങ്ങൾ ഉണ്ടാകട്ടെ!",
+                    "✨ Welcome aboard, {first}! {chatname} കുടുംബത്തിലേക്ക് സന്തോഷത്തോടെ സ്വാഗതം!",
+                ])
+        rendered = _render(template, member, message.chat.title or "")
+        rendered, markup = _greeting_markup(rendered, row["welcome_button_label"] if row else None, row["welcome_button_url"] if row else None, message.chat.id)
         text, options, spoiler = _message_options(rendered)
-        if row["welcome_photo"]:
+        if row and row["welcome_photo"]:
             await message.answer_photo(row["welcome_photo"], caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
-        elif row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip():
-            await message.answer_video(row["welcome_video"] or os.getenv("WELCOME_VIDEO_URL", "").strip(), caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
+        elif (row and row["welcome_video"]) or os.getenv("WELCOME_VIDEO_URL", "").strip():
+            await message.answer_video((row["welcome_video"] if row else None) or os.getenv("WELCOME_VIDEO_URL", "").strip(), caption=text, reply_markup=markup, has_spoiler=spoiler, **options)
         else:
             await message.answer(text, reply_markup=markup, **options)
 
@@ -422,7 +458,11 @@ async def unlock_commands(message: Message, db_pool: asyncpg.Pool) -> None:
     await message.reply("🔓 Bot commands are unlocked for group members.")
 
 
-def register_greetings(pool: asyncpg.Pool) -> Router:
+def register_greetings(pool: asyncpg.Pool, ai_engine: Any = None) -> Router:
     router.message.middleware(PoolMiddleware(pool))
+    # The welcome handler receives the shared chatbot provider/quota engine when available.
+    for handler in router.message.handlers:
+        if getattr(handler.callback, "__name__", "") == "welcome_new_members":
+            handler.callback.__defaults__ = (ai_engine,)
     router.callback_query.middleware(PoolMiddleware(pool))
     return router
