@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import math
 import random
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from html import escape
 
 import asyncpg
@@ -132,7 +133,7 @@ def register_xp(pool: asyncpg.Pool) -> Router:
                 username=EXCLUDED.username, display_name=EXCLUDED.display_name, updated_at=NOW()
             WHERE xp_members.daily_claimed_on IS DISTINCT FROM $6
             RETURNING xp
-        """, message.chat.id, user.id, user.username, user.full_name, DAILY_REWARD_XP, date.today())
+        """, message.chat.id, user.id, user.username, user.full_name, DAILY_REWARD_XP, datetime.now(ZoneInfo("Asia/Kolkata")).date())
         if row is None:
             await message.answer("⏳ ഇന്നത്തെ Daily Reward ഇതിനകം claim ചെയ്തിട്ടുണ്ട്. നാളെ വീണ്ടും ശ്രമിക്കൂ!")
             return
