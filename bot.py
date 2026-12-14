@@ -28,6 +28,7 @@ from satanslave.plugins.movie_puzzle import register_movie_puzzle
 from satanslave.plugins.hide_seek import register_hide_seek
 from satanslave.plugins.xp_levels import register_xp, setup_xp_database
 from satanslave.plugins.daily_quiz import register_daily_quiz, setup_daily_quiz_database, daily_quiz_loop
+from satanslave.plugins.tracking import TrackingMiddleware, register_tracking, setup_tracking_database
 
 
 
@@ -115,6 +116,9 @@ BOT_COMMANDS = [
     ("removexp", "Remove XP from a member (admin)"),
     ("resetxp", "Reset a member XP (admin)"),
     ("achievements", "Show XP badges and achievements"),
+    ("history", "Show a member profile change history"),
+    ("allhistory", "Show recent group profile changes"),
+    ("tracking", "Configure profile change alerts"),
 ]
 
 async def register_bot_commands(bot: Bot) -> None:
@@ -146,6 +150,7 @@ async def main() -> None:
     await setup_games_database(db_pool)
     await setup_daily_quiz_database(db_pool)
     await setup_xp_database(db_pool)
+    await setup_tracking_database(db_pool)
     await setup_inactive_database(db_pool)
     await setup_mention_database(db_pool)
     await setup_chatbot_database(db_pool)
@@ -164,6 +169,7 @@ async def main() -> None:
     dispatcher = Dispatcher()
     dispatcher.message.outer_middleware(InactiveActivityMiddleware(db_pool))
     dispatcher.message.outer_middleware(StartLogMiddleware())
+    dispatcher.message.outer_middleware(TrackingMiddleware(db_pool))
     dispatcher.message.outer_middleware(CommandLockMiddleware(db_pool))
     dispatcher.message.outer_middleware(ChatbotMiddleware(chatbot_engine))
     dispatcher.include_router(register_logs())
@@ -175,6 +181,7 @@ async def main() -> None:
     dispatcher.include_router(register_hide_seek(db_pool, bot))
     dispatcher.include_router(register_daily_quiz(db_pool))
     dispatcher.include_router(register_xp(db_pool))
+    dispatcher.include_router(register_tracking(db_pool))
     dispatcher.include_router(register_inactive(db_pool))
     dispatcher.include_router(register_mention(db_pool))
     dispatcher.include_router(register_chatbot(db_pool))
