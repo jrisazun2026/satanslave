@@ -51,7 +51,7 @@ def register_handlers(settings: Settings) -> Router:
         text = (
             f"📚 <b>{escape(settings.bot_name)} Help</b>\n\n<b>Core</b>\n/id /info /pin /unpin /report /ping\n\n<b>Group Helper</b>\n"
             "/ban /unban /mute /unmute /tmute /kick\n"
-            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket /moviegame /hidenseek /dailyquiz /quizrank /myquizscore\n\n<b>XP & Levels</b>\n/level /xprank /dailyreward /achievements\n/addxp /removexp /resetxp (admins)\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Pyrogram String Session</b>\n/stringsession — generate session in private chat\n/cancelstringsession — cancel generation\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
+            "/promote /demote /approval /unapprove\n/purge /cleancmd /cleanservice\n\n<b>ACCESS</b>\n/access /addsudo /delsudo /adddev /deldev\n\n<b>Greetings</b>\n/setwelcome /editwelcome /deletewelcome\n/setgoodbye /editgoodbye /deletegoodbye\n/lock commands /unlock commands\n\n<b>Global Ban</b>\n/gban /ungban /gbaninfo\n\n<b>Music</b>\n/play /vplay /pause /resume /skip /end\n\n<b>Games</b>\n/games /gamehelp /uno /kallan /handcricket /moviegame /hidenseek /dailyquiz /quizrank /myquizscore\n\n<b>XP & Levels</b>\n/level /xprank /dailyreward /achievements\n/addxp /removexp /resetxp (admins)\n/inactive on /off /status /report\n/chatbot on /off /status\n\n<b>MENTION</b>\n/mention all [message] /mention all w/o [message]\n/mention adm [message] /mention stop\n\n<b>Tracking</b>\n/history — member profile history\n/allhistory — recent group changes\n/tracking on|off|status — alerts\n\n<b>Pyrogram String Session</b>\n/stringsession — generate session in private chat\n/cancelstringsession — cancel generation\n\n<b>Decorators</b>\n/filter /addfilter /addemoji /addcine /addvideo /addbutton /addai /stop /filters"
         )
         if settings.help_image_url:
             try:
@@ -179,6 +179,24 @@ def register_handlers(settings: Settings) -> Router:
                 "/mention stop — stop an ongoing mention activity.\n\n"
                 "Only group administrators can start mentions. The bot can tag only members it has observed and stored; "
                 "Telegram does not provide bots with a complete member list. Large lists are sent in batches.",
+                reply_markup=management_keyboard(),
+            )
+        await callback.answer()
+
+
+    @router.callback_query(F.data == "tracking:open")
+    async def tracking_menu_handler(callback: CallbackQuery) -> None:
+        if callback.message:
+            await _safe_edit_text(
+                callback.message,
+                "🕵️ <b>Tracking</b>\\n\\n"
+                "SangMata-style group member profile history. The bot records visible name and username changes when a member next sends a message.\\n\\n"
+                "<b>Commands</b>\\n"
+                "/history — show your history; reply to a member or add USER_ID to view theirs.\\n"
+                "/allhistory — show the latest 20 changes in this group.\\n"
+                "/tracking status — show alert status.\\n"
+                "/tracking on|off — enable or silence change alerts (admins).\\n\\n"
+                "<i>Telegram Bot API does not provide live profile-change events or profile bio/photo history. Changes are detected on the member's next group message; collection continues when alerts are off.</i>",
                 reply_markup=management_keyboard(),
             )
         await callback.answer()
