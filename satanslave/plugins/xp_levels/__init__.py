@@ -60,13 +60,20 @@ async def setup_xp_database(pool: asyncpg.Pool) -> None:
     """)
 
 
+def _is_non_command_message(message: Message) -> bool:
+    """Keep slash commands available to later routers in the dispatcher."""
+    body = message.text or message.caption or ""
+    return not body.startswith("/")
+
+
 def register_xp(pool: asyncpg.Pool) -> Router:
     router = Router(name="xp_levels")
 
     # Award XP for ordinary group messages, including photos, videos and documents.
-    # Commands are excluded; the database condition makes the 60-second cooldown
-    # atomic even when two messages arrive almost simultaneously.
-    @router.message(F.chat.type.in_({"group", "supergroup"}))
+    # Exclude slash commands at the filter level: returning from a matched handler
+    # still stops aiogram router propagation, even when the handler awards no XP.
+    # The database condition makes the 60-second cooldown atomic.
+    @router.message(F.chat.type.in_({"group", "supergroup"}), _is_non_command_message)
     async def award_message_xp(message: Message) -> None:
         user = message.from_user
         if not user or user.is_bot:
