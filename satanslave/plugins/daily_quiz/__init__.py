@@ -18,7 +18,7 @@ from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
 router = Router(name="daily_quiz")
 IST = timezone(timedelta(hours=5, minutes=30))
-QUESTION_SECONDS = 30
+QUESTION_SECONDS = 120
 TICK_SECONDS = 5
 QUESTIONS = [
     {"id":"q01","category":"കേരളം","question":"കേരളത്തിന്റെ തലസ്ഥാനം ഏതാണ്?","options":["കൊച്ചി","തിരുവനന്തപുരം","കോഴിക്കോട്","തൃശ്ശൂർ"],"answer":1,"explanation":"കേരളത്തിന്റെ തലസ്ഥാനം തിരുവനന്തപുരം ആണ്."},
@@ -80,15 +80,15 @@ def _new_questions():
     return chosen
 
 def _bar(seconds_left: int) -> str:
-    remaining = max(0, min(30, seconds_left))
-    filled = (remaining + 4) // 5
+    remaining = max(0, min(120, seconds_left))
+    filled = (remaining + 9) // 10
     if remaining > 15:
         icon = "🟩"
     elif remaining > 5:
         icon = "🟨"
     else:
         icon = "🟥"
-    return icon * filled + "⬜" * (6 - filled)
+    return icon * filled + "⬜" * (12 - filled)
 
 def _question_caption(question: dict, number: int, left: int) -> str:
     options = "\n".join(f"{['🅰️','🅱️','🅲️','🅳️'][i]} {escape(option)}" for i, option in enumerate(question["options"]))
