@@ -151,7 +151,7 @@ async def _start_admin_mentions(message: Message, tagged_text: str = "") -> None
     _active_mentions[message.chat.id] = task
 
 
-@router.message(F.text.regexp(r"(?i)^@admin(?:\\s|$)"))
+@router.message(F.text.regexp(r"(?i)^@admin(?:\s|$)"))
 async def admin_tag_handler(message: Message) -> None:
     if message.chat.type not in GROUP_TYPES:
         return
