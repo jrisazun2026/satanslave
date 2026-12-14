@@ -1,11 +1,11 @@
 # SatanSlave
 
-An advanced Telegram group-management bot. Current modules: bilingual Start Menu, **LOGS**, **ACCESS**, **Group Helper**, **Connection**, **Decorators**, **Greetings**, **Global Ban**, **Core**, **Games**, **Inactive Members**, **MENTION**, **Chatbot**, and **Pyrogram String Session**. No music playback code is included.
+An advanced Telegram group-management bot. Current modules: bilingual Start Menu, **LOGS**, **ACCESS**, **Group Helper**, **Connection**, **Decorators**, **Greetings**, **Global Ban**, **Core**, **Games**, **Inactive Members**, **MENTION**, **Chatbot**, **Tracking**, and **Pyrogram String Session**. No music playback code is included.
 
 ## Start Menu
 
 - Bot introduction, Owner, Support and Our Family links
-- Management menu → ACCESS, Group Helper, Connection, Decorators, Greetings, Global Ban, Core and Games
+- Management menu → ACCESS, Group Helper, Connection, Decorators, Greetings, Global Ban, Core, Games, Mention, Inactive Members, Chatbot and Tracking
 - Music button displays “Music features will be added soon!”
 - Help lists installed plugin commands
 
