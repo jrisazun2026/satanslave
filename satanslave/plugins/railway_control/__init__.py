@@ -75,8 +75,7 @@ def register_railway_control() -> Router:
             await message.reply("⛔ ഈ command Owner-ന് മാത്രം.")
             return
         cfg = _config()
-        missing = _missing(cfg)
-        if missing:
+        if _missing(cfg):
             await message.reply(
                 "⚙️ Railway Control configure ചെയ്തിട്ടില്ല. Railway Variables-ൽ ഇവ ചേർക്കുക:\n"
                 "<code>RAILWAY_TOKEN</code>, <code>RAILWAY_PROJECT_ID</code>, "
@@ -108,8 +107,7 @@ def register_railway_control() -> Router:
             await callback.answer()
             return
         cfg = _config()
-        missing = _missing(cfg)
-        if missing:
+        if _missing(cfg):
             await callback.answer("Railway configuration missing.", show_alert=True)
             return
         await callback.answer("Fetching latest GitHub commit…")
@@ -145,8 +143,7 @@ def register_railway_control() -> Router:
             await message.reply("⛔ ഈ command Owner-ന് മാത്രം.")
             return
         cfg = _config()
-        missing = _missing(cfg)
-        if missing:
+        if _missing(cfg):
             await message.reply("Railway IDs/token configure ചെയ്തിട്ടില്ല. /deploy ഉപയോഗിക്കുന്നതിന് മുമ്പ് Railway Variables ചേർക്കുക.")
             return
         query = """
@@ -164,13 +161,12 @@ def register_railway_control() -> Router:
             project = data.get("project") or {}
             service = data.get("serviceInstance") or {}
             latest = service.get("latestDeployment") or {}
-            created = latest.get("createdAt", "Unknown")
             await message.reply(
                 "🚆 <b>RAILWAY STATUS</b>\n"
                 f"Project: <b>{escape(project.get('name', 'Unknown'))}</b>\n"
                 f"Service: <b>{escape(service.get('serviceName', 'Unknown'))}</b>\n"
                 f"Latest deployment: <b>{escape(latest.get('status', 'No deployment'))}</b>\n"
-                f"Created: <code>{escape(str(created))}</code>\n"
+                f"Created: <code>{escape(str(latest.get('createdAt', 'Unknown')))}</code>\n"
                 f"Deployment ID: <code>{escape(str(latest.get('id', '—')))}</code>"
             )
         except Exception as exc:
@@ -185,12 +181,10 @@ def register_railway_control() -> Router:
         cfg = _config()
         if not cfg["token"] or not cfg["workspace"]:
             await message.reply(
-                "⚙️ Usage/billing വിവരങ്ങൾക്ക് <code>RAILWAY_TOKEN</code>, "
-                "<code>RAILWAY_WORKSPACE_ID</code> വേണം.\n"
-                "ശ്രദ്ധിക്കുക: Railway public API എല്ലാ അക്കൗണ്ടുകളിലും trial expiry/remaining trial days നൽകണമെന്നില്ല."
+                "⚙️ Account വിവരങ്ങൾക്ക് <code>RAILWAY_TOKEN</code>, "
+                "<code>RAILWAY_WORKSPACE_ID</code> വേണം."
             )
             return
-        # Workspace identity is verified without guessing undocumented billing fields.
         query = "query WorkspaceInfo($workspaceId: String!) { workspace(workspaceId: $workspaceId) { id name } }"
         try:
             data = await _graphql(cfg["token"], query, {"workspaceId": cfg["workspace"]})
@@ -202,24 +196,20 @@ def register_railway_control() -> Router:
                     if end.tzinfo is None:
                         end = end.replace(tzinfo=timezone.utc)
                     remaining = end - datetime.now(timezone.utc)
-                    days = max(0, remaining.days)
-                    trial_line = f"Trial remaining: {days} days (ends {end.strftime('%Y-%m-%d %H:%M UTC')})"
+                    trial_line = f"Trial remaining: {max(0, remaining.days)} days (ends {end.strftime('%Y-%m-%d %H:%M UTC')})"
                 except ValueError:
                     trial_line = "Trial end date: Invalid RAILWAY_TRIAL_ENDS_AT value"
             await message.reply(
                 "💳 <b>RAILWAY ACCOUNT</b>\n"
                 f"Workspace: <b>{escape(workspace.get('name', 'Unknown'))}</b>\n"
-                f"Workspace ID: <code>{escape(workspace.get('id', cfg['workspace']))}</code>
-"
-                f"{escape(trial_line)}
-
-"
-                "Credits are not exposed by this workspace query. Set RAILWAY_TRIAL_ENDS_AT to the exact ISO timestamp shown in Railway Billing for a countdown.
-"
+                f"Workspace ID: <code>{escape(workspace.get('id', cfg['workspace']))}</code>\n"
+                f"{escape(trial_line)}\n\n"
+                "Railway public workspace query does not provide credit balance/trial expiry automatically. "
+                "Set RAILWAY_TRIAL_ENDS_AT to the exact ISO timestamp from Railway Billing to show a countdown.\n"
                 "Use /railwaystatus for service deployment status."
             )
         except Exception as exc:
             log.exception("Railway workspace lookup failed")
-            await message.reply(f"❌ Railway account വിവരങ്ങൾ ലഭിച്ചില്ല:\n<code>{escape(str(exc)[:700])}</code>")
+            await message.reply(f"❌ Railway workspace വിവരങ്ങൾ ലഭിച്ചില്ല:\n<code>{escape(str(exc)[:700])}</code>")
 
     return router
