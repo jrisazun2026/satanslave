@@ -86,6 +86,7 @@ BOT_COMMANDS = [
     ("stop", "Remove an existing filter"),
     ("filters", "List saved filters"),
     ("mention", "Mention group members or admins"),
+    ("all", "Mention all tracked group members"),
     ("chatbot", "Control group chatbot"),
     ("inactive", "Control inactive-member warnings"),
     ("musicsettings", "Turn the Music plugin ON or OFF"),
