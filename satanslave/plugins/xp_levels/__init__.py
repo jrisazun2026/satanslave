@@ -207,4 +207,26 @@ def register_xp(pool: asyncpg.Pool) -> Router:
         )
         await message.answer(f"♻️ {escape(target.full_name)}-ന്റെ XP reset ചെയ്തു.")
 
+    @router.message(Command("achievements", "badges"))
+    async def achievements(message: Message) -> None:
+        user = message.from_user
+        if not user:
+            return
+        xp = await pool.fetchval(
+            "SELECT xp FROM xp_members WHERE chat_id=$1 AND user_id=$2",
+            message.chat.id, user.id,
+        ) or 0
+        awards = [
+            (100, "🌱", "Getting Started"),
+            (500, "💬", "Active Chatter"),
+            (1000, "🔥", "Conversation Pro"),
+            (2500, "⭐", "Community Star"),
+            (5000, "👑", "Legend"),
+        ]
+        lines = ["🏅 <b>YOUR ACHIEVEMENTS</b>", ""]
+        for threshold, icon, title in awards:
+            state = "✅ Unlocked" if xp >= threshold else f"🔒 {threshold-xp:,} XP to go"
+            lines.append(f"{icon} <b>{title}</b> — {state}")
+        await message.answer("\\n".join(lines))
+
     return router
