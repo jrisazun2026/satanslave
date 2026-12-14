@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import random
-from datetime import date, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 from html import escape
 
@@ -63,12 +63,20 @@ async def setup_xp_database(pool: asyncpg.Pool) -> None:
 def register_xp(pool: asyncpg.Pool) -> Router:
     router = Router(name="xp_levels")
 
-    @router.message(F.chat.type.in_({"group", "supergroup"}), F.text, ~F.text.startswith("/"))
+    # Award XP for ordinary group messages, including photos, videos and documents.
+    # Commands are excluded; the database condition makes the 60-second cooldown
+    # atomic even when two messages arrive almost simultaneously.
+    @router.message(F.chat.type.in_({"group", "supergroup"}))
     async def award_message_xp(message: Message) -> None:
         user = message.from_user
         if not user or user.is_bot:
             return
+        body = message.text or message.caption or ""
+        if body.startswith("/"):
+            return
+
         display_name = user.full_name[:160]
+        earned = random.randint(MIN_MESSAGE_XP, MAX_MESSAGE_XP)
         row = await pool.fetchrow("""
             INSERT INTO xp_members (chat_id, user_id, username, display_name, xp, last_message_xp)
             VALUES ($1, $2, $3, $4, $5, NOW())
@@ -78,9 +86,10 @@ def register_xp(pool: asyncpg.Pool) -> Router:
             WHERE xp_members.last_message_xp IS NULL
                OR xp_members.last_message_xp <= NOW()-INTERVAL '60 seconds'
             RETURNING xp
-        """, message.chat.id, user.id, user.username, display_name, random.randint(MIN_MESSAGE_XP, MAX_MESSAGE_XP))
+        """, message.chat.id, user.id, user.username, display_name, earned)
         if row is None:
             return
+
         xp = int(row["xp"])
         level = level_for_xp(xp)
         previous = await pool.fetchval(
@@ -93,27 +102,26 @@ def register_xp(pool: asyncpg.Pool) -> Router:
                 ON CONFLICT (chat_id,user_id) DO UPDATE SET level=EXCLUDED.level
             """, message.chat.id, user.id, level)
             if level > 0:
-                await message.answer(f"🎉 {user.mention_html()} reached <b>Level {level}</b>! Keep chatting.")
- 
+                await message.answer(
+                    f"🎉 {user.mention_html()} reached <b>Level {level}</b>! Keep chatting."
+                )
+
     @router.message(Command("level", "xp"))
     async def my_level(message: Message) -> None:
         user = message.from_user
         if not user:
             return
+        target = (
+            message.reply_to_message.from_user
+            if message.reply_to_message and message.reply_to_message.from_user
+            else user
+        )
         row = await pool.fetchrow(
             "SELECT xp FROM xp_members WHERE chat_id=$1 AND user_id=$2",
-            message.chat.id, user.id,
+            message.chat.id, target.id,
         )
         xp = int(row["xp"]) if row else 0
         level, current, needed = _progress(xp)
-        target = message.reply_to_message.from_user if message.reply_to_message and message.reply_to_message.from_user else user
-        if target.id != user.id:
-            row = await pool.fetchrow(
-                "SELECT xp FROM xp_members WHERE chat_id=$1 AND user_id=$2",
-                message.chat.id, target.id,
-            )
-            xp = int(row["xp"]) if row else 0
-            level, current, needed = _progress(xp)
         await message.answer(
             f"🏅 <b>{escape(target.full_name)}</b>\n"
             f"Level: <b>{level}</b>\nXP: <b>{xp:,}</b>\n"
@@ -125,6 +133,7 @@ def register_xp(pool: asyncpg.Pool) -> Router:
         user = message.from_user
         if not user:
             return
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
         row = await pool.fetchrow("""
             INSERT INTO xp_members (chat_id,user_id,username,display_name,xp,daily_claimed_on)
             VALUES ($1,$2,$3,$4,$5,$6)
@@ -133,11 +142,13 @@ def register_xp(pool: asyncpg.Pool) -> Router:
                 username=EXCLUDED.username, display_name=EXCLUDED.display_name, updated_at=NOW()
             WHERE xp_members.daily_claimed_on IS DISTINCT FROM $6
             RETURNING xp
-        """, message.chat.id, user.id, user.username, user.full_name, DAILY_REWARD_XP, datetime.now(ZoneInfo("Asia/Kolkata")).date())
+        """, message.chat.id, user.id, user.username, user.full_name, DAILY_REWARD_XP, today)
         if row is None:
             await message.answer("⏳ ഇന്നത്തെ Daily Reward ഇതിനകം claim ചെയ്തിട്ടുണ്ട്. നാളെ വീണ്ടും ശ്രമിക്കൂ!")
             return
-        await message.answer(f"🎁 Daily reward: <b>+{DAILY_REWARD_XP} XP</b>! Total: <b>{int(row['xp']):,} XP</b>")
+        await message.answer(
+            f"🎁 Daily reward: <b>+{DAILY_REWARD_XP} XP</b>! Total: <b>{int(row['xp']):,} XP</b>"
+        )
 
     @router.message(Command("xprank", "xpleaderboard"))
     async def leaderboard(message: Message) -> None:
@@ -151,8 +162,13 @@ def register_xp(pool: asyncpg.Pool) -> Router:
             return
         lines = ["🏆 <b>XP LEADERBOARD</b>", ""]
         for index, row in enumerate(rows, 1):
-            name = row["display_name"] or (f"@{row['username']}" if row["username"] else str(row["user_id"]))
-            lines.append(f"{index}. {escape(name)} — <b>{int(row['xp']):,} XP</b> · Level {level_for_xp(int(row['xp']))}")
+            name = row["display_name"] or (
+                f"@{row['username']}" if row["username"] else str(row["user_id"])
+            )
+            lines.append(
+                f"{index}. {escape(name)} — <b>{int(row['xp']):,} XP</b> · "
+                f"Level {level_for_xp(int(row['xp']))}"
+            )
         await message.answer("\n".join(lines))
 
     async def admin_only(message: Message) -> bool:
@@ -169,7 +185,9 @@ def register_xp(pool: asyncpg.Pool) -> Router:
         if not await admin_only(message):
             return
         if not message.reply_to_message or not message.reply_to_message.from_user:
-            await message.answer("ഒരു user-ന്റെ message-ന് reply ചെയ്ത് /addxp 100 അല്ലെങ്കിൽ /removexp 100 ഉപയോഗിക്കുക.")
+            await message.answer(
+                "ഒരു user-ന്റെ message-ന് reply ചെയ്ത് /addxp 100 അല്ലെങ്കിൽ /removexp 100 ഉപയോഗിക്കുക."
+            )
             return
         parts = (message.text or "").split()
         try:
@@ -180,7 +198,7 @@ def register_xp(pool: asyncpg.Pool) -> Router:
             await message.answer("ഉദാഹരണം: /addxp 100")
             return
         target = message.reply_to_message.from_user
-        delta = amount if message.text.startswith("/addxp") else -amount
+        delta = amount if (message.text or "").split()[0].split("@")[0] == "/addxp" else -amount
         row = await pool.fetchrow("""
             INSERT INTO xp_members (chat_id,user_id,username,display_name,xp)
             VALUES ($1,$2,$3,$4,GREATEST(0,$5))
@@ -228,6 +246,6 @@ def register_xp(pool: asyncpg.Pool) -> Router:
         for threshold, icon, title in awards:
             state = "✅ Unlocked" if xp >= threshold else f"🔒 {threshold-xp:,} XP to go"
             lines.append(f"{icon} <b>{title}</b> — {state}")
-        await message.answer("\\n".join(lines))
+        await message.answer("\n".join(lines))
 
     return router
