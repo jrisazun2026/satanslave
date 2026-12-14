@@ -319,3 +319,19 @@ For name-based triggers such as “Kaveri”, Telegram privacy mode must be disa
 Set the optional Railway variable `LOG_CHANNEL_ID` to a destination chat ID (private supergroup IDs normally start with `-100`). The destination can be a private group or private channel. Add the bot to that destination; make it an administrator in a channel with permission to post messages. In a group, allow it to send messages. Leave the variable empty to disable audit logs.
 
 The plugin logs successful ordinary `/ban` and `/unban` actions, Global Ban and Global Unban actions (including the reason and group sweep result), users who send `/start` to the bot in private chat, and bot join/removal events in groups. For group membership events Telegram supplies the actor where available; otherwise the actor may be shown as unknown. Failed moderation attempts are not reported as successful actions.
+
+
+## Tracking plugin
+
+Tracking is a SangMata-style, per-group history of members' visible display-name and username changes.
+
+Commands:
+- `/history` — show your recorded changes.
+- Reply to a member's message with `/history`, or use `/history USER_ID`, to view that member's history.
+- `/allhistory` — show the latest 20 profile changes recorded in this group.
+- `/tracking status` — show whether change alerts are enabled.
+- `/tracking on` or `/tracking off` — group admins can enable or silence change alerts. Turning alerts off does not stop history collection.
+
+**Telegram limitation:** The Telegram Bot API does not send bots live profile-change events and does not expose a member's profile bio history. Tracking therefore compares the visible name and username whenever that member next sends a message in the group (or appears in a join event). A change is recorded and, if alerts are enabled, announced at that point—not at the instant the member edits their profile. Profile-photo and bio history are not included. No second userbot or Music Assistant session is created.
+
+Tracking records and group alert settings are stored in PostgreSQL and survive bot restarts/redeployments.
