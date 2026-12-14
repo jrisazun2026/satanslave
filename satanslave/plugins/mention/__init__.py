@@ -122,6 +122,43 @@ async def all_command(message: Message, db_pool: asyncpg.Pool) -> None:
     await _start_all_mentions(message, db_pool, parts[1] if len(parts) > 1 else "")
 
 
+async def _start_admin_mentions(message: Message, tagged_text: str = "") -> None:
+    if not await _is_admin(message):
+        await message.reply("⛔ Only group administrators can start mention activity.")
+        return
+    old_task = _active_mentions.get(message.chat.id)
+    if old_task and not old_task.done():
+        await message.reply("⚠️ A mention activity is already running. Use /mention stop first.")
+        return
+    try:
+        admins = await message.bot.get_chat_administrators(message.chat.id)
+        users = [
+            (admin.user.id, admin.user.full_name or "Admin")
+            for admin in admins if not admin.user.is_bot
+        ]
+    except Exception:
+        log.exception("Could not fetch administrators for chat %s", message.chat.id)
+        await message.reply("❌ I couldn't retrieve this group's administrators.")
+        return
+    if not users:
+        await message.reply("No human administrators were found.")
+        return
+    await message.reply(
+        f"📣 Mentioning {len(users)} group administrator(s). "
+        "Telegram does not expose reliable live-online status for every admin, so this includes all human admins."
+    )
+    task = asyncio.create_task(_send_mentions(message, users, tagged_text[:500], False))
+    _active_mentions[message.chat.id] = task
+
+
+@router.message(F.text.regexp(r"(?i)^@admin(?:\\s|$)"))
+async def admin_tag_handler(message: Message) -> None:
+    if message.chat.type not in GROUP_TYPES:
+        return
+    text = (message.text or "").strip()
+    await _start_admin_mentions(message, text[6:].strip())
+
+
 @router.message(F.text.regexp(r"(?i)^@all(?:\s|$)"))
 async def all_tag_handler(message: Message, db_pool: asyncpg.Pool) -> None:
     if message.chat.type not in GROUP_TYPES:
@@ -225,7 +262,7 @@ async def mention_command(message: Message, db_pool: asyncpg.Pool) -> None:
             "/mention all [message] — mention all tracked human members\n"
             "/all [message] or @all [message] — mention all tracked human members\n"
             "/mention all w/o [message] — mention members with hidden names\n"
-            "/mention adm [message] — mention group administrators\n"
+            "/mention adm [message] or @admin [message] — mention group administrators\n"
             "/mention stop — stop the running mention activity"
         )
         return
