@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html import escape
+import logging
 import os
 import random
 from typing import Any
@@ -18,6 +19,7 @@ from aiogram.dispatcher.middlewares.base import BaseMiddleware
 router = Router(name="greetings")
 GROUP_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
 _settings_cache = AsyncTTLCache()
+log = logging.getLogger(__name__)
 _welcome_ai_engine: Any = None
 
 
@@ -69,23 +71,33 @@ class CommandLockMiddleware(BaseMiddleware):
         self.pool = pool
 
     async def __call__(self, handler: Any, event: Message, data: dict[str, Any]) -> Any:
-        if event.chat.type in GROUP_TYPES and event.text and event.text.startswith("/") and event.from_user and not is_builtin_privileged(event.from_user.id):
-            locked = await _cached_command_lock(self.pool, event.chat.id)
-            if locked:
-                try:
-                    member = await event.bot.get_chat_member(event.chat.id, event.from_user.id)
-                    if member.status not in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:
+        if event.chat.type in GROUP_TYPES and event.text and event.text.startswith("/") and event.from_user:
+            command = event.text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+            # Tracking performs its own Owner/group-admin authorization. Do not let
+            # command-lock membership lookup failures silently delete these commands.
+            if command in {"/history", "/allhistory", "/tracking"}:
+                log.info("Tracking command passed through command-lock middleware: %s (chat=%s user=%s)",
+                         command, event.chat.id, event.from_user.id)
+                return await handler(event, data)
+            if not is_builtin_privileged(event.from_user.id):
+                locked = await _cached_command_lock(self.pool, event.chat.id)
+                if locked:
+                    try:
+                        member = await event.bot.get_chat_member(event.chat.id, event.from_user.id)
+                        if member.status not in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:
+                            try:
+                                await event.delete()
+                            except Exception:
+                                pass
+                            return None
+                    except Exception:
+                        log.warning("Command-lock membership check failed; deleting command in chat %s for user %s",
+                                    event.chat.id, event.from_user.id, exc_info=True)
                         try:
                             await event.delete()
                         except Exception:
                             pass
                         return None
-                except Exception:
-                    try:
-                        await event.delete()
-                    except Exception:
-                        pass
-                    return None
         return await handler(event, data)
 
 
