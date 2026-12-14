@@ -26,6 +26,7 @@ def _config() -> dict[str, str]:
         "workspace": os.getenv("RAILWAY_WORKSPACE_ID", "").strip(),
         "repo": os.getenv("RAILWAY_GITHUB_REPO", "jrisazun2026/satanslave").strip(),
         "branch": os.getenv("RAILWAY_GITHUB_BRANCH", "main").strip() or "main",
+        "trial_end": os.getenv("RAILWAY_TRIAL_ENDS_AT", "").strip(),
     }
 
 
@@ -194,6 +195,17 @@ def register_railway_control() -> Router:
         try:
             data = await _graphql(cfg["token"], query, {"workspaceId": cfg["workspace"]})
             workspace = data.get("workspace") or {}
+            trial_line = "Trial end date: Not configured"
+            if cfg["trial_end"]:
+                try:
+                    end = datetime.fromisoformat(cfg["trial_end"].replace("Z", "+00:00"))
+                    if end.tzinfo is None:
+                        end = end.replace(tzinfo=timezone.utc)
+                    remaining = end - datetime.now(timezone.utc)
+                    days = max(0, remaining.days)
+                    trial_line = f"Trial remaining: {days} days (ends {end.strftime('%Y-%m-%d %H:%M UTC')})"
+                except ValueError:
+                    trial_line = "Trial end date: Invalid RAILWAY_TRIAL_ENDS_AT value"
             await message.reply(
                 "💳 <b>RAILWAY ACCOUNT</b>\n"
                 f"Workspace: <b>{escape(workspace.get('name', 'Unknown'))}</b>\n"
