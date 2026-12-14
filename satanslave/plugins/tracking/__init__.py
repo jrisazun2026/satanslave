@@ -18,6 +18,8 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
+from satanslave.plugins.access import owner_ids
+
 log = logging.getLogger(__name__)
 GROUP_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
 
@@ -109,14 +111,25 @@ def _username(value: str | None) -> str:
     return f"@{escape(value)}" if value else "Not set"
 
 
-async def _is_admin(message: Message) -> bool:
+async def _can_use_tracking(message: Message) -> bool:
+    """Allow the configured owner or an administrator of this exact group."""
     if not message.from_user:
         return False
+    if message.from_user.id in owner_ids():
+        return True
     try:
         member = await message.bot.get_chat_member(message.chat.id, message.from_user.id)
         return member.status in {ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR}
     except Exception:
+        # Fail closed if Telegram cannot verify the caller's group role.
         return False
+
+
+async def _require_tracking_access(message: Message) -> bool:
+    if await _can_use_tracking(message):
+        return True
+    await message.reply("⛔ Tracking commands Owner-നും ഈ ഗ്രൂപ്പിലെ Admins-നും മാത്രമാണ്.")
+    return False
 
 
 class TrackingMiddleware(BaseMiddleware):
@@ -169,6 +182,8 @@ def register_tracking(pool: asyncpg.Pool) -> Router:
         if message.chat.type not in GROUP_TYPES:
             await message.reply("Use /history inside a group.")
             return
+        if not await _require_tracking_access(message):
+            return
         target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) > 1 and parts[1].strip().isdigit():
@@ -216,6 +231,8 @@ def register_tracking(pool: asyncpg.Pool) -> Router:
         if message.chat.type not in GROUP_TYPES:
             await message.reply("Use /allhistory inside a group.")
             return
+        if not await _require_tracking_access(message):
+            return
         rows = await pool.fetch("""
             SELECT user_id,old_name,new_name,old_username,new_username,changed_at
             FROM tracking_history WHERE chat_id=$1
@@ -241,12 +258,11 @@ def register_tracking(pool: asyncpg.Pool) -> Router:
         if message.chat.type not in GROUP_TYPES:
             await message.reply("Use /tracking inside a group.")
             return
+        if not await _require_tracking_access(message):
+            return
         parts = (message.text or "").split(maxsplit=1)
         action = parts[1].strip().lower() if len(parts) > 1 else "status"
         if action in {"on", "off"}:
-            if not await _is_admin(message):
-                await message.reply("⛔ Group admins മാത്രം ഈ setting മാറ്റാം.")
-                return
             enabled = action == "on"
             await pool.execute("""
                 INSERT INTO tracking_settings(chat_id,alerts_enabled)
