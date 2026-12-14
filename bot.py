@@ -113,6 +113,7 @@ BOT_COMMANDS = [
     ("addxp", "Add XP to a member (admin)"),
     ("removexp", "Remove XP from a member (admin)"),
     ("resetxp", "Reset a member XP (admin)"),
+    ("achievements", "Show XP badges and achievements"),
 ]
 
 async def register_bot_commands(bot: Bot) -> None:
