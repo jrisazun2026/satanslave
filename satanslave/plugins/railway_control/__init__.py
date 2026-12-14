@@ -209,9 +209,13 @@ def register_railway_control() -> Router:
             await message.reply(
                 "💳 <b>RAILWAY ACCOUNT</b>\n"
                 f"Workspace: <b>{escape(workspace.get('name', 'Unknown'))}</b>\n"
-                f"Workspace ID: <code>{escape(workspace.get('id', cfg['workspace']))}</code>\\n"
-                f"{escape(trial_line)}\\n\\n"
-                "Credits are not exposed by this workspace query. Set RAILWAY_TRIAL_ENDS_AT to the exact ISO timestamp shown in Railway Billing for a countdown.\\n"
+                f"Workspace ID: <code>{escape(workspace.get('id', cfg['workspace']))}</code>
+"
+                f"{escape(trial_line)}
+
+"
+                "Credits are not exposed by this workspace query. Set RAILWAY_TRIAL_ENDS_AT to the exact ISO timestamp shown in Railway Billing for a countdown.
+"
                 "Use /railwaystatus for service deployment status."
             )
         except Exception as exc:
