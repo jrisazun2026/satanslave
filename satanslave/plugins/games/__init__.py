@@ -182,7 +182,7 @@ async def _create_lobby(message: Message, pool, kind: str):
         await message.reply("Start games inside a group.")
         return
     game_id = uuid.uuid4().hex[:8]
-    state = {"players": [{"id": message.from_user.id, "name": message.from_user.full_name}], "turn": 0, "scores": {}}
+    state = {"players": [{"id": message.from_user.id, "name": message.from_user.full_name, "left": False}], "creator_id": message.from_user.id, "turn": 0, "scores": {}}
     await pool.execute(
         "INSERT INTO games_sessions(game_id,chat_id,game_type,state,status) VALUES($1,$2,$3,$4::jsonb,'lobby')",
         game_id, message.chat.id, kind, json.dumps(state),
@@ -257,7 +257,7 @@ async def uno_callback(callback: CallbackQuery, db_pool):
         if action == "join":
             if row["status"] != "lobby" or player or len(state["players"]) >= 16:
                 await callback.answer("Cannot join this lobby.", show_alert=True); return
-            state["players"].append({"id": user.id, "name": user.full_name})
+            state["players"].append({"id": user.id, "name": user.full_name, "left": False})
             await _save(db_pool, game_id, state)
             await callback.message.edit_text(_lobby_text("kallan", state), reply_markup=_lobby_keyboard(game_id))
             await callback.answer("Joined!"); return
@@ -380,24 +380,55 @@ def _kallan_guess_keyboard(game_id: str, players: list[dict], police_id: int) ->
 def _kallan_status(state: dict) -> str:
     scores = state.get("scores", {})
     lines = sorted(state["players"], key=lambda p: int(scores.get(str(p["id"]), 0)), reverse=True)
-    scoreboard = "\n".join(f"• {_label(p)} — {scores.get(str(p['id']), 0)}" for p in lines)
+    scoreboard = "\n".join(
+        f"• {_label(p)} — {scores.get(str(p['id']), 0)}" + (" (left)" if p.get("left") else "")
+        for p in lines
+    )
+    police = next((p for p in state["players"] if int(p["id"]) == state.get("police_id")), None)
     return (
         f"👑 <b>കള്ളനും പോലീസും — Round {state['round']}</b>\n"
-        f"👮 Police: {_label(next(p for p in state['players'] if int(p['id']) == state['police_id']))}\n"
-        f"🕵️ Police: make ONE guess below.\n\n<b>Scoreboard</b>\n{scoreboard}"
+        f"👮 Police: {_label(police) if police else '—'}\n"
+        f"🕵️ Police: make ONE guess below.\n\n<b>🏆 Leaderboard</b>\n{scoreboard}"
     )
 
 
+def _kallan_controls_keyboard(game_id: str, state: dict, *, include_next: bool = False) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            InlineKeyboardButton(text="🚪 Leave", callback_data=f"kallan:leave:{game_id}"),
+            InlineKeyboardButton(text="🔄 Rejoin", callback_data=f"kallan:rejoin:{game_id}"),
+        ],
+        [InlineKeyboardButton(text="🏆 Leaderboard", callback_data=f"kallan:leaderboard:{game_id}")],
+        [InlineKeyboardButton(text="🛑 End Game", callback_data=f"kallan:end:{game_id}")],
+    ]
+    if include_next:
+        rows.insert(0, [InlineKeyboardButton(text="🔁 Next Round", callback_data=f"kallan:next:{game_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _kallan_can_end(bot, chat_id: int, user_id: int, state: dict) -> bool:
+    if user_id == int(state.get("creator_id", state["players"][0]["id"])):
+        return True
+    try:
+        member = await bot.get_chat_member(chat_id, user_id)
+        return str(member.status) in {"administrator", "creator"}
+    except Exception:
+        return False
+
+
 async def _start_kallan_round(bot, row, state, pool, game_id: str):
-    roles = _kallan_roles(len(state["players"]))
+    active_players = [p for p in state["players"] if not p.get("left")]
+    if len(active_players) < 4:
+        raise RuntimeError("At least 4 active players are required. Players can use Rejoin.")
+    roles = _kallan_roles(len(active_players))
     random.shuffle(roles)
-    state["roles"] = {str(p["id"]): role for p, role in zip(state["players"], roles)}
+    state["roles"] = {str(p["id"]): role for p, role in zip(active_players, roles)}
     state["police_id"] = next(int(uid) for uid, role in state["roles"].items() if role == "Police")
     state["kallan_id"] = next(int(uid) for uid, role in state["roles"].items() if role == "Kallan")
     state["round"] = int(state.get("round", 0)) + 1
     state["guessed"] = False
     state.setdefault("points", DEFAULT_POINTS.copy())
-    for p in state["players"]:
+    for p in active_players:
         role = state["roles"][str(p["id"])]
         markup = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="🔒 Reveal my secret role", callback_data=f"kallan:reveal:{game_id}:{state['round']}")
@@ -409,7 +440,9 @@ async def _start_kallan_round(bot, row, state, pool, game_id: str):
             raise RuntimeError(f"Cannot privately message player {p.get('name') or p['id']}. Ask them to /start the bot, then restart this round.")
     await _save(pool, game_id, state, "active")
     text = _kallan_status(state)
-    msg = await bot.send_message(int(row["chat_id"]), text, reply_markup=_kallan_guess_keyboard(game_id, state["players"], state["police_id"]))
+    msg = await bot.send_message(int(row["chat_id"]), text, reply_markup=_kallan_controls_keyboard(game_id, state))
+    guess_markup = _kallan_guess_keyboard(game_id, active_players, state["police_id"])
+    await bot.send_message(int(row["chat_id"]), "👮 Police-ന് ഒരു ആളെ തിരഞ്ഞെടുക്കാം:", reply_markup=guess_markup)
     await pool.execute("UPDATE games_sessions SET message_id=$2 WHERE game_id=$1", game_id, msg.message_id)
 
 
@@ -430,6 +463,43 @@ async def kallan_callback(callback: CallbackQuery, db_pool):
         role = state["roles"][str(user.id)]
         await callback.message.edit_text(f"🎭 <b>Your secret role</b>\n\n{escape(role)}\n\nKeep it secret!")
         await callback.answer("Role revealed privately."); return
+    if action == "leaderboard":
+        scores = state.get("scores", {})
+        ranked = sorted(state["players"], key=lambda p: int(scores.get(str(p["id"]), 0)), reverse=True)
+        lines = [f"{i}. {_label(p)} — <b>{scores.get(str(p['id']), 0)}</b>" for i, p in enumerate(ranked, 1)]
+        await callback.answer("Leaderboard updated.")
+        await callback.message.answer("🏆 <b>Kallan & Police Leaderboard</b>\n\n" + "\n".join(lines))
+        return
+    if action == "leave":
+        if row["status"] != "active" or str(user.id) not in state.get("roles", {}):
+            await callback.answer("Active game players only.", show_alert=True); return
+        player = next((p for p in state["players"] if int(p["id"]) == user.id), None)
+        if not player or player.get("left"):
+            await callback.answer("You have already left.", show_alert=True); return
+        player["left"] = True
+        await _save(db_pool, game_id, state)
+        await callback.answer("You left the game. Use Rejoin to return.", show_alert=True)
+        await callback.message.answer(f"🚪 {_label(player)} left the game.", reply_markup=_kallan_controls_keyboard(game_id, state))
+        return
+    if action == "rejoin":
+        if row["status"] != "active" or str(user.id) not in state.get("roles", {}):
+            await callback.answer("You cannot rejoin this game.", show_alert=True); return
+        player = next((p for p in state["players"] if int(p["id"]) == user.id), None)
+        if not player or not player.get("left"):
+            await callback.answer("You are already in the game.", show_alert=True); return
+        player["left"] = False
+        await _save(db_pool, game_id, state)
+        await callback.answer("Rejoined! Your role and score are preserved.", show_alert=True)
+        await callback.message.answer(f"🔄 {_label(player)} rejoined the game.", reply_markup=_kallan_controls_keyboard(game_id, state))
+        return
+    if action == "end":
+        if row["status"] != "active" or not await _kallan_can_end(callback.bot, int(row["chat_id"]), user.id, state):
+            await callback.answer("Only the game creator or a group admin can end this game.", show_alert=True); return
+        await _save(db_pool, game_id, state, "finished")
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.answer("🛑 <b>Kallan & Police game ended.</b>\n\n" + _kallan_status(state))
+        await callback.answer("Game ended.")
+        return
     if action == "next":
         if int(state["players"][0]["id"]) != user.id:
             await callback.answer("Only the host can start the next round.", show_alert=True); return
@@ -441,10 +511,10 @@ async def kallan_callback(callback: CallbackQuery, db_pool):
         await callback.answer("Next round started."); return
     if row["status"] != "active" or state.get("guessed"):
         await callback.answer("This round is not accepting guesses.", show_alert=True); return
-    if user.id != int(state["police_id"]):
-        await callback.answer("Only the Police can make the one guess.", show_alert=True); return
+    if user.id != int(state["police_id"]) or next((p for p in state["players"] if int(p["id"]) == user.id), {}).get("left"):
+        await callback.answer("Only the active Police can make the one guess.", show_alert=True); return
     target_id = int(parts[3])
-    if target_id == user.id or str(target_id) not in state["roles"]:
+    if target_id == user.id or str(target_id) not in state["roles"] or next((p for p in state["players"] if int(p["id"]) == target_id), {}).get("left"):
         await callback.answer("Invalid target.", show_alert=True); return
     state["guessed"] = True
     caught = target_id == int(state["kallan_id"])
@@ -465,9 +535,7 @@ async def kallan_callback(callback: CallbackQuery, db_pool):
     await callback.message.edit_text(
         result + f"\n\nPolice guessed: {_label(target)}\nKallan: {_label(thief)}\n"
         f"Bonus +{bonus}: {_label(winner)}\n\n" + _kallan_status(state),
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="🔁 Next Round", callback_data=f"kallan:next:{game_id}")
-        ]])
+        reply_markup=_kallan_controls_keyboard(game_id, state, include_next=True)
     )
     await callback.answer("Guess locked.")
 
