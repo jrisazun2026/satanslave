@@ -524,6 +524,8 @@ async def kallan_callback(callback: CallbackQuery, db_pool):
     # All court-role points are added each round. The capture/escape bonus
     # transfers the Kallan/Police bonus to the winning side.
     for p in state["players"]:
+        if p.get("left"):
+            continue
         role = state["roles"][str(p["id"])]
         state["scores"][str(p["id"])] = int(state["scores"].get(str(p["id"]), 0)) + int(points.get(role, 0))
     bonus = 1000
