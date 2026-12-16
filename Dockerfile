@@ -1,10 +1,11 @@
 FROM ubuntu:24.04 AS build
 # SHA-256-compatible repository checkout is handled by the CI workflows.
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::http::No-Cache=true -o Acquire::Retries=3 && \
+    apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
     python3.12 python3.12-dev python3.12-venv g++ cmake make curl unzip ca-certificates \
-    zlib1g-dev nlohmann-json3-dev pkg-config \
-    && rm -rf /var/lib/apt/lists/*
+    zlib1g-dev nlohmann-json3-dev pkg-config && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt ./
 RUN python3.12 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
